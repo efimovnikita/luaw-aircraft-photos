@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!--CSRF_TOKEN_META-->
+  <title>LUAW Aircraft Photos Companion</title>
+  <style>
+    :root {
+      --bg: #0f141b;
+      --card: #161d27;
+      --border: #263140;
+      --text: #e6edf3;
+      --muted: #8b9bb0;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 960px;
+      margin: 32px auto;
+      padding: 0 20px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 20px;
+    }
+    h1 {
+      font-size: 1.35rem;
+      margin: 0;
+      font-weight: 600;
+    }
+    .subtitle {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      border: 1px solid var(--border);
+      background: #0d1218;
+      color: var(--muted);
+    }
+    .badge.ok { border-color: #166534; color: var(--ok); }
+    .badge.err { border-color: #991b1b; color: var(--err); }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+    }
+    .card h2 {
+      font-size: 1rem;
+      margin: 0 0 8px;
+    }
+    .muted {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin: 0;
+    }
+    button {
+      padding: 8px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #1f2937;
+      color: var(--text);
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+    button:hover { background: #2a3648; }
+    button.danger {
+      background: #7f1d1d;
+      border-color: #991b1b;
+    }
+    button.danger:hover { background: #991b1b; }
+    .actions {
+      margin-top: 14px;
+      display: flex;
+      gap: 10px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>LUAW Aircraft Photos</h1>
+        <div class="subtitle">Companion App (Zero-resident local server)</div>
+      </div>
+      <span id="conn-badge" class="badge">Connecting...</span>
+    </header>
+
+    <section class="card">
+      <h2>Companion App Ready</h2>
+      <p class="muted">
+        This local server listens strictly on <code>127.0.0.1</code> and exits automatically
+        about 7 seconds after you close this tab.
+      </p>
+      <div class="actions">
+        <button id="btn-shutdown" class="danger" type="button">Stop Companion App</button>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    (function () {
+      const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+      const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
+      const badge = document.getElementById('conn-badge');
+      const btnShutdown = document.getElementById('btn-shutdown');
+
+      function setConnected(ok, text) {
+        badge.className = 'badge ' + (ok ? 'ok' : 'err');
+        badge.textContent = text;
+      }
+
+      async function postJson(path) {
+        return fetch(path, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRF-Token': csrfToken
+          },
+          body: '{}'
+        });
+      }
+
+      const es = new EventSource('/api/events');
+      es.addEventListener('connected', function () {
+        setConnected(true, 'Connected');
+      });
+      es.onerror = function () {
+        setConnected(false, 'Disconnected');
+      };
+
+      // Fallback keep-alive heartbeat
+      const hbTimer = setInterval(function () {
+        postJson('/api/heartbeat').catch(function () {});
+      }, 3000);
+
+      btnShutdown.addEventListener('click', async function () {
+        clearInterval(hbTimer);
+        es.close();
+        try {
+          await postJson('/api/shutdown');
+          setConnected(false, 'Stopped');
+        } catch (e) {
+          setConnected(false, 'Error stopping');
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
