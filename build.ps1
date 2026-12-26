@@ -200,7 +200,18 @@ $OutDll = $OutDllCandidates | Where-Object { Test-Path $_ } | Select-Object -Fir
 if (-not $OutDll) {
     throw "Built DLL not found in $($OutDllCandidates -join ' or ')"
 }
-Write-Host "Built: $OutDll"
+Write-Host "Built DLL: $OutDll"
+
+$CompanionName = "luaw-aircraft-photos.exe"
+$OutExeCandidates = @(
+    (Join-Path $ResolvedBuildDir "$Config\$CompanionName"),
+    (Join-Path $ResolvedBuildDir $CompanionName)
+)
+$OutExe = $OutExeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+if (-not $OutExe) {
+    throw "Built Companion App not found in $($OutExeCandidates -join ' or ')"
+}
+Write-Host "Built Companion App: $OutExe"
 
 if ($Test) {
     $CtestExe = Resolve-CMakeTool -ToolName "ctest"
