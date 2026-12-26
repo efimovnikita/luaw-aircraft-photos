@@ -1,4 +1,5 @@
 #include "companion/api_routes.hpp"
+#include "core/steam_locator.hpp"
 #include "embedded_index.hpp"
 
 #define WIN32_LEAN_AND_MEAN
@@ -15,6 +16,20 @@ namespace fs = std::filesystem;
 namespace {
 
 constexpr const wchar_t *kSingleInstanceMutexName = L"Local\\LUAW_Aircraft_Photos_Companion";
+
+fs::path get_exe_dir() {
+    std::wstring buf(MAX_PATH, L'\0');
+    for (;;) {
+        DWORD len = GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
+        if (len == 0) return {};
+        if (len < buf.size()) {
+            buf.resize(len);
+            return fs::path(buf).parent_path();
+        }
+        if (buf.size() >= 32768) return {};
+        buf.resize(buf.size() * 2);
+    }
+}
 
 fs::path get_port_file_path() {
     return luaw::resolve_companion_data_dir() / L"ui.port";
@@ -77,7 +92,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     std::error_code ec;
     fs::remove(port_file, ec);
 
+    const fs::path exe_dir = get_exe_dir();
     luaw::CompanionOptions opts;
+    opts.payload_dll = exe_dir / L"payload" / luaw::kTargetDllName;
+    opts.payload_photos_dir = exe_dir / L"payload" / L"aircraft_photos";
     opts.index_html = luaw::kEmbeddedIndexHtml;
     opts.auto_exit_timeout = std::chrono::seconds(7);
 

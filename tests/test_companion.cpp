@@ -1,4 +1,6 @@
 #include "companion/api_routes.hpp"
+#include "core/dll_inspector.hpp"
+#include "core/steam_locator.hpp"
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
@@ -213,6 +215,260 @@ void test_resolve_companion_data_dir() {
     CHECK(resolved == base / L"luaw-aircraft-photos");
 }
 
+struct TempDirGuard {
+    fs::path path;
+    explicit TempDirGuard(const std::string &tag) {
+        auto nonce = std::chrono::steady_clock::now().time_since_epoch().count();
+        path = fs::temp_directory_path() / ("luaw_photos_test_" + tag + "_" + std::to_string(nonce));
+        std::error_code ec;
+        fs::remove_all(path, ec);
+        fs::create_directories(path, ec);
+    }
+    ~TempDirGuard() {
+        std::error_code ec;
+        fs::remove_all(path, ec);
+    }
+};
+
+void write_file_bytes(const fs::path &p, const std::string &content) {
+    std::error_code ec;
+    fs::create_directories(p.parent_path(), ec);
+    std::ofstream out(p, std::ios::binary | std::ios::trunc);
+    out.write(content.data(), static_cast<std::streamsize>(content.size()));
+}
+
+void test_steam_vdf_and_acf_parsing() {
+    const std::string modern_vdf = R"(
+"libraryfolders"
+{
+    "0"
+    {
+        "path"		"C:\\Program Files (x86)\\Steam"
+    }
+    "1"
+    {
+        "path"		"D:\\SteamLibrary"
+    }
+}
+)";
+    auto roots = luaw::parse_library_folders_vdf(modern_vdf);
+    CHECK(roots.size() == 2);
+    if (roots.size() == 2) {
+        CHECK(roots[0] == fs::path(R"(C:\Program Files (x86)\Steam)"));
+        CHECK(roots[1] == fs::path(R"(D:\SteamLibrary)"));
+    }
+
+    const std::string acf = R"(
+"AppState"
+{
+    "appid"		"1234567"
+    "name"		"Line Up and Wait"
+    "installdir"		"Line Up and Wait"
+}
+)";
+    auto info = luaw::parse_app_manifest_acf(acf);
+    CHECK(info.has_value());
+    if (info) {
+        CHECK(info->appid == "1234567");
+        CHECK(info->name == "Line Up and Wait");
+        CHECK(info->installdir == "Line Up and Wait");
+    }
+
+    TempDirGuard tmp("steam");
+    const fs::path lib = tmp.path / "Lib";
+    const fs::path expected_game = lib / "steamapps" / "common" / "Line Up and Wait";
+    fs::create_directories(expected_game);
+    write_file_bytes(lib / "steamapps" / "appmanifest_1234567.acf", acf);
+
+    auto found = luaw::find_game_in_library_folders({lib}, "Line Up and Wait");
+    CHECK(found.has_value());
+    if (found) {
+        CHECK(fs::weakly_canonical(*found) == fs::weakly_canonical(expected_game));
+    }
+}
+
+void test_dll_lifecycle_and_photo_sync_via_http() {
+    TempDirGuard tmp("lifecycle");
+    const fs::path game_dir = tmp.path / "game";
+    const fs::path payload_dir = tmp.path / "payload";
+    const fs::path payload_photos = payload_dir / "aircraft_photos";
+    const fs::path local_app = tmp.path / "localappdata";
+    fs::create_directories(game_dir);
+    fs::create_directories(payload_photos);
+    fs::create_directories(local_app);
+
+    const fs::path orig_v1 = FIXTURE_ORIGINAL_V1;
+    const fs::path orig_v2 = FIXTURE_ORIGINAL_V2;
+    const fs::path mod_v100 = FIXTURE_MOD_V100;
+    const fs::path mod_v110 = FIXTURE_MOD_V110;
+
+    const std::string sha_orig_v1 = *luaw::compute_file_sha256(orig_v1);
+    const std::string sha_orig_v2 = *luaw::compute_file_sha256(orig_v2);
+    const std::string sha_mod_v100 = *luaw::compute_file_sha256(mod_v100);
+    const std::string sha_mod_v110 = *luaw::compute_file_sha256(mod_v110);
+
+    const fs::path target_dll = game_dir / luaw::kTargetDllName;
+    const fs::path orig_dll = game_dir / luaw::kOrigDllName;
+    const fs::path payload_dll = payload_dir / luaw::kTargetDllName;
+
+    fs::copy_file(orig_v1, target_dll, fs::copy_options::overwrite_existing);
+    fs::copy_file(mod_v100, payload_dll, fs::copy_options::overwrite_existing);
+
+    // Seed payload photos (2 .jpg + attribution.json + preview.html which must NOT be copied)
+    write_file_bytes(payload_photos / "A320.jpg", "PAYLOAD_A320");
+    write_file_bytes(payload_photos / "B738.jpg", "PAYLOAD_B738");
+    write_file_bytes(payload_photos / "attribution.json", R"({"A320":{"name":"Airbus A320"}})");
+    write_file_bytes(payload_photos / "preview.html", "<html>preview</html>");
+
+    luaw::CompanionOptions opts;
+    opts.payload_dll = payload_dll;
+    opts.payload_photos_dir = payload_photos;
+    opts.local_app_data_override = local_app;
+    opts.disable_auto_detect = true;
+    opts.auto_exit_timeout = std::chrono::seconds(30);
+
+    luaw::CompanionServer server(std::move(opts));
+    CHECK(server.start());
+    httplib::Client cli("127.0.0.1", server.port());
+    httplib::Headers hdrs{{"X-CSRF-Token", server.csrf_token()}};
+
+    // 1. Before setting game_dir -> game_dir_not_found
+    {
+        auto r = cli.Get("/api/status");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["game_dir_source"] == "none");
+        CHECK(j["dll_status"] == "game_dir_not_found");
+        CHECK(j["companion_version"] == LUAW_VERSION);
+    }
+
+    // 2. Set manual game_dir via POST /api/game-dir (persists companion_state.json)
+    {
+        json body{{"game_dir", game_dir.u8string()}};
+        auto r = cli.Post("/api/game-dir", hdrs, body.dump(), "application/json");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["ok"] == true);
+        CHECK(j["game_dir_source"] == "manual");
+        CHECK(j["dll_status"] == "original_game_dll");
+        CHECK(j["backup_exists"] == false);
+        CHECK(j["photos_baseline_count"] == 2);
+        CHECK(j["photos_installed_count"] == 0);
+        CHECK(fs::exists(local_app / "luaw-aircraft-photos" / "companion_state.json"));
+    }
+
+    // 3. First install -> creates .orig.dll, copies mod_v100, syncs photos (no preview.html), creates aircraft_photos.json
+    {
+        auto r = cli.Post("/api/install", hdrs, "{}", "application/json");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["ok"] == true);
+        CHECK(j["backup_updated"] == true);
+        CHECK(j["dll_status"] == "proxy_active");
+        CHECK(j["installed_version"] == "1.0.0");
+        CHECK(j["photos_installed_count"] == 2);
+        CHECK(j["photos_baseline_count"] == 2);
+        CHECK(j["photos_dir_exists"] == true);
+
+        CHECK(fs::exists(orig_dll));
+        CHECK(*luaw::compute_file_sha256(orig_dll) == sha_orig_v1);
+        CHECK(*luaw::compute_file_sha256(target_dll) == sha_mod_v100);
+        CHECK(fs::exists(game_dir / "aircraft_photos" / "A320.jpg"));
+        CHECK(fs::exists(game_dir / "aircraft_photos" / "B738.jpg"));
+        CHECK(fs::exists(game_dir / "aircraft_photos" / "attribution.json"));
+        CHECK(!fs::exists(game_dir / "aircraft_photos" / "preview.html"));
+        CHECK(fs::exists(game_dir / "aircraft_photos.json"));
+    }
+
+    // 4. Customize a photo & config, then re-install -> preserves .orig.dll, custom photo, and config
+    write_file_bytes(game_dir / "aircraft_photos" / "A320.jpg", "USER_CUSTOM_A320");
+    write_file_bytes(game_dir / "aircraft_photos.json", R"({"window_x":42,"window_y":77,"photos_dir":"aircraft_photos"})");
+    {
+        auto r = cli.Post("/api/install", hdrs, "{}", "application/json");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["ok"] == true);
+        CHECK(j["backup_updated"] == false);
+        CHECK(j["dll_status"] == "proxy_active");
+        CHECK(*luaw::compute_file_sha256(orig_dll) == sha_orig_v1);
+        CHECK(read_file_text(game_dir / "aircraft_photos" / "A320.jpg") == "USER_CUSTOM_A320");
+        CHECK(read_file_text(game_dir / "aircraft_photos.json").find("42") != std::string::npos);
+    }
+
+    // 5. Simulate Steam update overwriting target with original_v2 -> OverwrittenBySteam -> Re-apply updates .orig.dll
+    fs::copy_file(orig_v2, target_dll, fs::copy_options::overwrite_existing);
+    {
+        auto r = cli.Get("/api/status");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["dll_status"] == "overwritten_by_steam");
+    }
+    {
+        auto r = cli.Post("/api/install", hdrs, "{}", "application/json");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["ok"] == true);
+        CHECK(j["backup_updated"] == true);
+        CHECK(j["dll_status"] == "proxy_active");
+        CHECK(*luaw::compute_file_sha256(orig_dll) == sha_orig_v2);
+        CHECK(*luaw::compute_file_sha256(target_dll) == sha_mod_v100);
+        CHECK(read_file_text(game_dir / "aircraft_photos" / "A320.jpg") == "USER_CUSTOM_A320");
+    }
+
+    // 6. Newer payload mod_v110 -> UpdateAvailable -> Install upgrades to 1.1.0
+    fs::copy_file(mod_v110, payload_dll, fs::copy_options::overwrite_existing);
+    {
+        auto r = cli.Get("/api/status");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["dll_status"] == "update_available");
+        CHECK(j["payload_version"] == "1.1.0");
+    }
+    {
+        auto r = cli.Post("/api/install", hdrs, "{}", "application/json");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["ok"] == true);
+        CHECK(j["backup_updated"] == false);
+        CHECK(j["dll_status"] == "proxy_active");
+        CHECK(*luaw::compute_file_sha256(target_dll) == sha_mod_v110);
+        CHECK(*luaw::compute_file_sha256(orig_dll) == sha_orig_v2);
+    }
+
+    // 7. BrokenMissingOrig: remove .orig.dll while proxy is installed -> status is broken_missing_orig and install is blocked
+    fs::remove(orig_dll);
+    {
+        auto r = cli.Get("/api/status");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["dll_status"] == "broken_missing_orig");
+    }
+    {
+        auto r = cli.Post("/api/install", hdrs, "{}", "application/json");
+        CHECK(r != nullptr && r->status == 400);
+        auto j = json::parse(r->body);
+        CHECK(j["ok"] == false);
+        CHECK(j["message"].get<std::string>().find("Verify integrity") != std::string::npos);
+    }
+
+    // 8. Restore .orig.dll back and test POST /api/restore (removes .orig.dll, preserves photos and config)
+    fs::copy_file(orig_v2, orig_dll, fs::copy_options::overwrite_existing);
+    {
+        auto r = cli.Post("/api/restore", hdrs, "{}", "application/json");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["ok"] == true);
+        CHECK(j["dll_status"] == "original_game_dll");
+        CHECK(j["backup_exists"] == false);
+        CHECK(!fs::exists(orig_dll));
+        CHECK(*luaw::compute_file_sha256(target_dll) == sha_orig_v2);
+        CHECK(read_file_text(game_dir / "aircraft_photos" / "A320.jpg") == "USER_CUSTOM_A320");
+        CHECK(fs::exists(game_dir / "aircraft_photos.json"));
+    }
+
+    server.stop();
+}
+
 } // namespace
 
 int main() {
@@ -221,6 +477,8 @@ int main() {
     test_sse_and_auto_exit_watchdog();
     test_heartbeat_triggers_auto_exit();
     test_resolve_companion_data_dir();
+    test_steam_vdf_and_acf_parsing();
+    test_dll_lifecycle_and_photo_sync_via_http();
 
     if (g_failures > 0) {
         std::cerr << g_failures << " test check(s) failed.\n";

@@ -1,14 +1,19 @@
 #include "companion/api_routes.hpp"
 
+#include "core/dll_inspector.hpp"
+#include "core/steam_locator.hpp"
+
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <bcrypt.h>
+#include <shobjidl.h>
 
 #include <array>
 #include <cstdint>
+#include <fstream>
 #include <random>
 
 namespace luaw {
@@ -54,6 +59,55 @@ std::wstring get_env_wide(const wchar_t *name) {
     return val;
 }
 
+json inspection_to_json(const DllInspectionResult &ins) {
+    return json{
+        {"dll_status", ins.status_code},
+        {"dll_status_label", ins.status_label},
+        {"installed_version", ins.installed_version},
+        {"installed_product_name", ins.installed_product_name},
+        {"installed_sha256", ins.installed_sha256},
+        {"payload_version", ins.payload_version},
+        {"payload_sha256", ins.payload_sha256},
+        {"payload_available", ins.payload_available},
+        {"backup_exists", ins.backup_exists},
+        {"backup_sha256", ins.backup_sha256},
+    };
+}
+
+std::optional<fs::path> browse_folder_dialog() {
+    HRESULT hr_init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    const bool need_uninit = SUCCEEDED(hr_init);
+
+    std::optional<fs::path> result;
+    IFileOpenDialog *dialog = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                   IID_PPV_ARGS(&dialog))) &&
+        dialog) {
+        DWORD opts = 0;
+        if (SUCCEEDED(dialog->GetOptions(&opts))) {
+            dialog->SetOptions(opts | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+        }
+        dialog->SetTitle(L"Select Line Up and Wait game folder");
+        if (SUCCEEDED(dialog->Show(nullptr))) {
+            IShellItem *item = nullptr;
+            if (SUCCEEDED(dialog->GetResult(&item)) && item) {
+                PWSTR path_str = nullptr;
+                if (SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path_str)) && path_str) {
+                    result = fs::path(path_str).lexically_normal();
+                    CoTaskMemFree(path_str);
+                }
+                item->Release();
+            }
+        }
+        dialog->Release();
+    }
+
+    if (need_uninit) {
+        CoUninitialize();
+    }
+    return result;
+}
+
 } // namespace
 
 std::string generate_csrf_token() {
@@ -90,6 +144,16 @@ CompanionServer::CompanionServer(CompanionOptions options)
     : options_(std::move(options)),
       csrf_token_(options_.csrf_token.empty() ? generate_csrf_token() : options_.csrf_token),
       server_(std::make_unique<httplib::Server>()) {
+    if (!options_.game_dir.empty()) {
+        manual_game_dir_ = options_.game_dir;
+    } else {
+        load_persisted_state();
+        if (!options_.disable_auto_detect) {
+            if (auto detected = auto_detect_luaw_game_dir()) {
+                auto_game_dir_ = *detected;
+            }
+        }
+    }
     last_activity_ns_.store(steady_now_ns(), std::memory_order_relaxed);
     setup_routes();
 }
@@ -100,6 +164,79 @@ CompanionServer::~CompanionServer() {
 
 std::string CompanionServer::url() const {
     return "http://127.0.0.1:" + std::to_string(port_.load(std::memory_order_relaxed)) + "/";
+}
+
+fs::path CompanionServer::state_file_path() const {
+    return resolve_companion_data_dir(options_.local_app_data_override) / L"companion_state.json";
+}
+
+void CompanionServer::load_persisted_state() {
+    const fs::path sf = state_file_path();
+    std::error_code ec;
+    if (!fs::exists(sf, ec)) return;
+    std::ifstream in(sf, std::ios::binary);
+    if (!in) return;
+    try {
+        json j = json::parse(in);
+        if (j.is_object()) {
+            if (auto it = j.find("game_dir"); it != j.end() && it->is_string()) {
+                const std::string gd = it->get<std::string>();
+                if (!gd.empty()) {
+                    manual_game_dir_ = fs::u8path(gd);
+                }
+            }
+        }
+    } catch (...) {
+        // Ignore malformed state file.
+    }
+}
+
+void CompanionServer::save_persisted_state() const {
+    fs::path dir_to_save;
+    {
+        std::lock_guard<std::mutex> lk(state_mu_);
+        dir_to_save = manual_game_dir_;
+    }
+    const fs::path sf = state_file_path();
+    std::error_code ec;
+    fs::create_directories(sf.parent_path(), ec);
+    json j = {
+        {"game_dir", dir_to_save.u8string()},
+    };
+    std::ofstream out(sf, std::ios::binary | std::ios::trunc);
+    if (out) {
+        out << j.dump(2) << "\n";
+    }
+}
+
+fs::path CompanionServer::current_game_dir(std::string &source_out) const {
+    std::lock_guard<std::mutex> lk(state_mu_);
+    if (!manual_game_dir_.empty()) {
+        source_out = "manual";
+        return manual_game_dir_;
+    }
+    if (!auto_game_dir_.empty()) {
+        source_out = "auto";
+        return auto_game_dir_;
+    }
+    source_out = "none";
+    return {};
+}
+
+std::string CompanionServer::build_status_json() const {
+    std::string source;
+    const fs::path gd = current_game_dir(source);
+    const DllInspectionResult ins = inspect_dll_status(gd, options_.payload_dll);
+    const PhotoSyncStatus ps = inspect_photo_sync_status(gd, options_.payload_photos_dir);
+
+    json out = inspection_to_json(ins);
+    out["game_dir"] = gd.u8string();
+    out["game_dir_source"] = source;
+    out["photos_installed_count"] = ps.installed_count;
+    out["photos_baseline_count"] = ps.baseline_count;
+    out["photos_dir_exists"] = ps.photos_dir_exists;
+    out["companion_version"] = LUAW_VERSION;
+    return out.dump();
 }
 
 void CompanionServer::record_activity() {
@@ -144,6 +281,135 @@ void CompanionServer::setup_routes() {
             csrf_token_);
         res.set_header("Cache-Control", "no-store");
         res.set_content(html, "text/html; charset=utf-8");
+    });
+
+    server_->Get("/api/status", [this](const httplib::Request &, httplib::Response &res) {
+        record_activity();
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(build_status_json(), "application/json; charset=utf-8");
+    });
+
+    server_->Post("/api/game-dir", [this](const httplib::Request &req, httplib::Response &res) {
+        record_activity();
+        if (!require_csrf(req, res)) return;
+        try {
+            json body = json::parse(req.body);
+            if (!body.contains("game_dir") || !body["game_dir"].is_string()) {
+                res.status = 400;
+                res.set_content(json{{"ok", false}, {"error", "Missing 'game_dir' string."}}.dump(),
+                                "application/json; charset=utf-8");
+                return;
+            }
+            const std::string raw_dir = body["game_dir"].get<std::string>();
+            const fs::path candidate = fs::u8path(raw_dir).lexically_normal();
+            std::error_code ec;
+            if (raw_dir.empty() || !fs::exists(candidate, ec) || !fs::is_directory(candidate, ec)) {
+                res.status = 400;
+                res.set_content(json{{"ok", false}, {"error", "Directory does not exist."}}.dump(),
+                                "application/json; charset=utf-8");
+                return;
+            }
+            {
+                std::lock_guard<std::mutex> lk(state_mu_);
+                manual_game_dir_ = candidate;
+            }
+            save_persisted_state();
+            json out = json::parse(build_status_json());
+            out["ok"] = true;
+            res.set_content(out.dump(), "application/json; charset=utf-8");
+        } catch (const std::exception &e) {
+            res.status = 400;
+            res.set_content(json{{"ok", false}, {"error", e.what()}}.dump(),
+                            "application/json; charset=utf-8");
+        }
+    });
+
+    server_->Post("/api/auto-detect", [this](const httplib::Request &req, httplib::Response &res) {
+        record_activity();
+        if (!require_csrf(req, res)) return;
+        std::optional<fs::path> detected;
+        if (!options_.disable_auto_detect) {
+            detected = auto_detect_luaw_game_dir();
+        }
+        {
+            std::lock_guard<std::mutex> lk(state_mu_);
+            manual_game_dir_.clear();
+            auto_game_dir_ = detected ? *detected : fs::path{};
+        }
+        save_persisted_state();
+        json out = json::parse(build_status_json());
+        out["ok"] = detected.has_value();
+        if (!detected) {
+            out["message"] = "Could not auto-detect Line Up and Wait in Steam libraries.";
+        }
+        res.set_content(out.dump(), "application/json; charset=utf-8");
+    });
+
+    server_->Post("/api/browse-game-dir", [this](const httplib::Request &req, httplib::Response &res) {
+        record_activity();
+        if (!require_csrf(req, res)) return;
+        auto picked = browse_folder_dialog();
+        if (!picked) {
+            json out = json::parse(build_status_json());
+            out["ok"] = true;
+            out["cancelled"] = true;
+            res.set_content(out.dump(), "application/json; charset=utf-8");
+            return;
+        }
+        {
+            std::lock_guard<std::mutex> lk(state_mu_);
+            manual_game_dir_ = *picked;
+        }
+        save_persisted_state();
+        json out = json::parse(build_status_json());
+        out["ok"] = true;
+        out["cancelled"] = false;
+        res.set_content(out.dump(), "application/json; charset=utf-8");
+    });
+
+    server_->Post("/api/install", [this](const httplib::Request &req, httplib::Response &res) {
+        record_activity();
+        if (!require_csrf(req, res)) return;
+        std::string source;
+        const fs::path gd = current_game_dir(source);
+        const DllActionResult act =
+            install_or_reapply_dll(gd, options_.payload_dll, options_.payload_photos_dir);
+        const PhotoSyncStatus ps = inspect_photo_sync_status(gd, options_.payload_photos_dir);
+        json out = inspection_to_json(act.inspection);
+        out["ok"] = act.ok;
+        out["backup_updated"] = act.backup_updated;
+        out["photos_copied"] = act.photos_copied;
+        out["photos_skipped"] = act.photos_skipped;
+        out["config_created"] = act.config_created;
+        out["photos_installed_count"] = ps.installed_count;
+        out["photos_baseline_count"] = ps.baseline_count;
+        out["photos_dir_exists"] = ps.photos_dir_exists;
+        out["message"] = act.message;
+        out["game_dir"] = gd.u8string();
+        out["game_dir_source"] = source;
+        out["companion_version"] = LUAW_VERSION;
+        res.status = act.ok ? 200 : 400;
+        res.set_content(out.dump(), "application/json; charset=utf-8");
+    });
+
+    server_->Post("/api/restore", [this](const httplib::Request &req, httplib::Response &res) {
+        record_activity();
+        if (!require_csrf(req, res)) return;
+        std::string source;
+        const fs::path gd = current_game_dir(source);
+        const DllActionResult act = restore_original_dll(gd, options_.payload_dll);
+        const PhotoSyncStatus ps = inspect_photo_sync_status(gd, options_.payload_photos_dir);
+        json out = inspection_to_json(act.inspection);
+        out["ok"] = act.ok;
+        out["photos_installed_count"] = ps.installed_count;
+        out["photos_baseline_count"] = ps.baseline_count;
+        out["photos_dir_exists"] = ps.photos_dir_exists;
+        out["message"] = act.message;
+        out["game_dir"] = gd.u8string();
+        out["game_dir_source"] = source;
+        out["companion_version"] = LUAW_VERSION;
+        res.status = act.ok ? 200 : 400;
+        res.set_content(out.dump(), "application/json; charset=utf-8");
     });
 
     server_->Get("/api/events", [this](const httplib::Request &, httplib::Response &res) {

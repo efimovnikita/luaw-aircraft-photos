@@ -20,6 +20,16 @@ class Server;
 namespace luaw {
 
 struct CompanionOptions {
+    // Explicit game directory override. If empty, loads saved manual dir or auto-detects via Steam.
+    std::filesystem::path game_dir;
+    // Path to payload/libluawgeometry.windows.template_release.x86_64.dll.
+    std::filesystem::path payload_dll;
+    // Path to payload/aircraft_photos/.
+    std::filesystem::path payload_photos_dir;
+    // Override %LOCALAPPDATA% for isolated tests.
+    std::filesystem::path local_app_data_override;
+    // Disable Steam registry auto-detection (useful in isolated tests).
+    bool disable_auto_detect = false;
     // Optional fixed CSRF token (if empty, a cryptographically random hex token is generated).
     std::string csrf_token;
     // Auto-exit grace period after the last client disconnects.
@@ -54,6 +64,11 @@ public:
 
 private:
     void setup_routes();
+    void load_persisted_state();
+    void save_persisted_state() const;
+    std::filesystem::path state_file_path() const;
+    std::filesystem::path current_game_dir(std::string &source_out) const;
+    std::string build_status_json() const;
     void record_activity();
     bool check_csrf(const std::string &header_value) const;
     bool require_csrf(const httplib::Request &req, httplib::Response &res) const;
@@ -61,6 +76,10 @@ private:
     CompanionOptions options_;
     std::string csrf_token_;
     std::unique_ptr<httplib::Server> server_;
+
+    mutable std::mutex state_mu_;
+    std::filesystem::path manual_game_dir_;
+    std::filesystem::path auto_game_dir_;
 
     std::atomic<int> port_{0};
     std::atomic<bool> running_{false};

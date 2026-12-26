@@ -50,6 +50,8 @@ endif()
 
 # Companion App HTTP library (reusable in unit/integration tests)
 add_library(luaw_companion_lib STATIC
+    src/core/steam_locator.cpp
+    src/core/dll_inspector.cpp
     src/companion/api_routes.cpp
 )
 
@@ -61,6 +63,10 @@ target_include_directories(luaw_companion_lib PUBLIC
 target_link_libraries(luaw_companion_lib PUBLIC
     ws2_32
     bcrypt
+    advapi32
+    version
+    ole32
+    shell32
 )
 
 target_compile_definitions(luaw_companion_lib PUBLIC
@@ -127,6 +133,24 @@ if(BUILD_TESTING)
     endif()
     add_test(NAME test_photo_core COMMAND test_photo_core)
 
+    # Tiny dummy DLLs with real Win32 VERSIONINFO resources for DLL inspector tests
+    add_library(fixture_original_v1 SHARED
+        tests/fixtures/dummy_dll.cpp
+        tests/fixtures/original_v1.rc
+    )
+    add_library(fixture_original_v2 SHARED
+        tests/fixtures/dummy_dll.cpp
+        tests/fixtures/original_v2.rc
+    )
+    add_library(fixture_mod_v100 SHARED
+        tests/fixtures/dummy_dll.cpp
+        tests/fixtures/mod_v100.rc
+    )
+    add_library(fixture_mod_v110 SHARED
+        tests/fixtures/dummy_dll.cpp
+        tests/fixtures/mod_v110.rc
+    )
+
     add_executable(test_companion
         tests/test_companion.cpp
     )
@@ -138,7 +162,17 @@ if(BUILD_TESTING)
         target_link_options(test_companion PRIVATE -static -static-libgcc -static-libstdc++)
     endif()
     target_compile_definitions(test_companion PRIVATE
+        FIXTURE_ORIGINAL_V1="$<TARGET_FILE:fixture_original_v1>"
+        FIXTURE_ORIGINAL_V2="$<TARGET_FILE:fixture_original_v2>"
+        FIXTURE_MOD_V100="$<TARGET_FILE:fixture_mod_v100>"
+        FIXTURE_MOD_V110="$<TARGET_FILE:fixture_mod_v110>"
         COMPANION_INDEX_HTML_PATH="${CMAKE_CURRENT_SOURCE_DIR}/src/companion/web_assets/index.html"
+    )
+    add_dependencies(test_companion
+        fixture_original_v1
+        fixture_original_v2
+        fixture_mod_v100
+        fixture_mod_v110
     )
     add_test(NAME test_companion COMMAND test_companion)
 endif()

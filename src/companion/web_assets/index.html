@@ -36,6 +36,8 @@
       justify-content: space-between;
       align-items: center;
       margin-bottom: 20px;
+      gap: 12px;
+      flex-wrap: wrap;
     }
     h1 {
       font-size: 1.35rem;
@@ -58,6 +60,7 @@
       color: var(--muted);
     }
     .badge.ok { border-color: #166534; color: var(--ok); }
+    .badge.warn { border-color: #92400e; color: var(--warn); }
     .badge.err { border-color: #991b1b; color: var(--err); }
     .card {
       background: var(--card);
@@ -68,11 +71,67 @@
     }
     .card h2 {
       font-size: 1rem;
-      margin: 0 0 8px;
+      margin: 0 0 12px;
     }
+    .row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .field-label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+    input[type="text"] {
+      flex: 1;
+      min-width: 240px;
+      padding: 8px 10px;
+      background: #0d1218;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-family: Consolas, monospace;
+      font-size: 0.85rem;
+    }
+    .status-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 12px;
+      margin: 14px 0;
+    }
+    .status-item {
+      background: #0d1218;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .status-item .k {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .status-item .v {
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+    .msg-box {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #0d1218;
+      font-size: 0.85rem;
+      display: none;
+    }
+    .msg-box.show { display: block; }
+    .msg-box.ok { border-color: #166534; color: #86efac; }
+    .msg-box.err { border-color: #991b1b; color: #fca5a5; }
     .muted {
       color: var(--muted);
-      font-size: 0.9rem;
+      font-size: 0.85rem;
       margin: 0;
     }
     button {
@@ -84,16 +143,24 @@
       font-size: 0.85rem;
       cursor: pointer;
     }
-    button:hover { background: #2a3648; }
+    button:hover:not(:disabled) { background: #2a3648; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
     button.danger {
       background: #7f1d1d;
       border-color: #991b1b;
     }
-    button.danger:hover { background: #991b1b; }
+    button.danger:hover:not(:disabled) { background: #991b1b; }
     .actions {
       margin-top: 14px;
       display: flex;
       gap: 10px;
+      flex-wrap: wrap;
     }
   </style>
 </head>
@@ -102,15 +169,49 @@
     <header>
       <div>
         <h1>LUAW Aircraft Photos</h1>
-        <div class="subtitle">Companion App (Zero-resident local server)</div>
+        <div class="subtitle">Companion App <span id="companion-version"></span></div>
       </div>
       <span id="conn-badge" class="badge">Connecting...</span>
     </header>
 
+    <section class="card" id="install-card">
+      <h2>Install &amp; Status</h2>
+      <label class="field-label" for="game-dir-input">Line Up and Wait game folder</label>
+      <div class="row">
+        <input id="game-dir-input" type="text" placeholder="C:\Program Files (x86)\Steam\steamapps\common\Line Up and Wait">
+        <button id="btn-save-dir" type="button">Set Path</button>
+        <button id="btn-browse" type="button">Browse</button>
+        <button id="btn-autodetect" type="button">Auto-detect</button>
+      </div>
+
+      <div class="status-grid">
+        <div class="status-item">
+          <div class="k">Proxy DLL Status</div>
+          <div class="v"><span id="dll-badge" class="badge">Unknown</span></div>
+        </div>
+        <div class="status-item">
+          <div class="k">Photo Library Sync</div>
+          <div class="v" id="photos-sync">-</div>
+        </div>
+        <div class="status-item">
+          <div class="k">Original Backup (.orig.dll)</div>
+          <div class="v" id="backup-status">-</div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button id="btn-install" class="primary" type="button">Install / Enable</button>
+        <button id="btn-restore" type="button">Restore Original</button>
+        <button id="btn-refresh" type="button">Refresh Status</button>
+      </div>
+
+      <div id="install-msg" class="msg-box"></div>
+    </section>
+
     <section class="card">
-      <h2>Companion App Ready</h2>
+      <h2>Session</h2>
       <p class="muted">
-        This local server listens strictly on <code>127.0.0.1</code> and exits automatically
+        Local server listens strictly on <code>127.0.0.1</code> and exits automatically
         about 7 seconds after you close this tab.
       </p>
       <div class="actions">
@@ -123,24 +224,123 @@
     (function () {
       const csrfMeta = document.querySelector('meta[name="csrf-token"]');
       const csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : '';
-      const badge = document.getElementById('conn-badge');
-      const btnShutdown = document.getElementById('btn-shutdown');
+
+      const connBadge = document.getElementById('conn-badge');
+      const versionEl = document.getElementById('companion-version');
+      const gameDirInput = document.getElementById('game-dir-input');
+      const dllBadge = document.getElementById('dll-badge');
+      const photosSyncEl = document.getElementById('photos-sync');
+      const backupEl = document.getElementById('backup-status');
+      const installBtn = document.getElementById('btn-install');
+      const restoreBtn = document.getElementById('btn-restore');
+      const msgBox = document.getElementById('install-msg');
 
       function setConnected(ok, text) {
-        badge.className = 'badge ' + (ok ? 'ok' : 'err');
-        badge.textContent = text;
+        connBadge.className = 'badge ' + (ok ? 'ok' : 'err');
+        connBadge.textContent = text;
       }
 
-      async function postJson(path) {
-        return fetch(path, {
+      function showMessage(text, isError) {
+        if (!text) {
+          msgBox.className = 'msg-box';
+          msgBox.textContent = '';
+          return;
+        }
+        msgBox.className = 'msg-box show ' + (isError ? 'err' : 'ok');
+        msgBox.textContent = text;
+      }
+
+      async function apiPost(path, payload) {
+        const res = await fetch(path, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'X-CSRF-Token': csrfToken
           },
-          body: '{}'
+          body: JSON.stringify(payload || {})
         });
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, status: res.status, data };
       }
+
+      function applyStatus(st) {
+        if (st.companion_version) {
+          versionEl.textContent = 'v' + st.companion_version;
+        }
+        if (typeof st.game_dir === 'string') {
+          gameDirInput.value = st.game_dir;
+        }
+
+        const ds = st.dll_status || 'unknown';
+        dllBadge.textContent = st.dll_status_label || ds;
+        if (ds === 'proxy_active') {
+          dllBadge.className = 'badge ok';
+        } else if (ds === 'update_available' || ds === 'overwritten_by_steam') {
+          dllBadge.className = 'badge warn';
+        } else if (ds === 'broken_missing_orig' || ds === 'dll_missing' || ds === 'game_dir_not_found') {
+          dllBadge.className = 'badge err';
+        } else {
+          dllBadge.className = 'badge';
+        }
+
+        const inst = st.photos_installed_count ?? 0;
+        const base = st.photos_baseline_count ?? 0;
+        photosSyncEl.textContent = base > 0 ? (inst + ' / ' + base) : String(inst);
+        backupEl.textContent = st.backup_exists ? 'Present' : 'Not present';
+
+        if (ds === 'overwritten_by_steam' || ds === 'update_available' || ds === 'proxy_active') {
+          installBtn.textContent = 'Re-apply';
+        } else {
+          installBtn.textContent = 'Install / Enable';
+        }
+        installBtn.disabled = !st.payload_available || ds === 'game_dir_not_found';
+        restoreBtn.disabled = !st.backup_exists;
+      }
+
+      async function refreshStatus() {
+        const res = await fetch('/api/status');
+        if (!res.ok) return;
+        const st = await res.json();
+        applyStatus(st);
+      }
+
+      document.getElementById('btn-save-dir').addEventListener('click', async function () {
+        const r = await apiPost('/api/game-dir', { game_dir: gameDirInput.value.trim() });
+        applyStatus(r.data);
+        showMessage(r.ok ? 'Game folder saved.' : (r.data.error || 'Invalid directory.'), !r.ok);
+      });
+
+      document.getElementById('btn-browse').addEventListener('click', async function () {
+        const r = await apiPost('/api/browse-game-dir', {});
+        applyStatus(r.data);
+        if (r.ok && !r.data.cancelled) {
+          showMessage('Game folder updated.', false);
+        }
+      });
+
+      document.getElementById('btn-autodetect').addEventListener('click', async function () {
+        const r = await apiPost('/api/auto-detect', {});
+        applyStatus(r.data);
+        showMessage(r.data.ok ? 'Steam game folder detected.' : (r.data.message || 'Not found.'), !r.data.ok);
+      });
+
+      installBtn.addEventListener('click', async function () {
+        showMessage('Installing...', false);
+        const r = await apiPost('/api/install', {});
+        applyStatus(r.data);
+        showMessage(r.data.message || (r.ok ? 'Done.' : 'Install failed.'), !r.ok);
+      });
+
+      restoreBtn.addEventListener('click', async function () {
+        const r = await apiPost('/api/restore', {});
+        applyStatus(r.data);
+        showMessage(r.data.message || (r.ok ? 'Restored.' : 'Restore failed.'), !r.ok);
+      });
+
+      document.getElementById('btn-refresh').addEventListener('click', function () {
+        refreshStatus();
+        showMessage('', false);
+      });
 
       const es = new EventSource('/api/events');
       es.addEventListener('connected', function () {
@@ -150,21 +350,22 @@
         setConnected(false, 'Disconnected');
       };
 
-      // Fallback keep-alive heartbeat
       const hbTimer = setInterval(function () {
-        postJson('/api/heartbeat').catch(function () {});
+        apiPost('/api/heartbeat', {}).catch(function () {});
       }, 3000);
 
-      btnShutdown.addEventListener('click', async function () {
+      document.getElementById('btn-shutdown').addEventListener('click', async function () {
         clearInterval(hbTimer);
         es.close();
         try {
-          await postJson('/api/shutdown');
+          await apiPost('/api/shutdown', {});
           setConnected(false, 'Stopped');
         } catch (e) {
           setConnected(false, 'Error stopping');
         }
       });
+
+      refreshStatus().catch(function () {});
     })();
   </script>
 </body>
