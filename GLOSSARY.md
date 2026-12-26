@@ -43,3 +43,15 @@ _Avoid_: Empty state, broken image
 **Tech Summary**:
 The compact 1–2 line educational reference block beneath the photograph inside the Photo Window, sourced directly from the Flight's Aircraft Type data (full name, engine class, wake category, dimensions, and key speeds/runway figures).
 _Avoid_: Specs, telemetry, tooltip
+
+**Companion App**:
+The standalone zero-resident Windows executable (`luaw-aircraft-photos.exe`) distributed alongside the prebuilt proxy DLL and baseline Photo Library that handles installation, restoration, Photo Library management, configuration, and diagnostics outside the game process.
+_Avoid_: Installer, GUI tool, configurator app
+
+**Original DLL Backup**:
+The local `.orig.dll` copy of the game's unmodified `libluawgeometry.windows.template_release.x86_64.dll` kept in the game directory and loaded at runtime by the proxy DLL to forward native geometry calls.
+_Avoid_: Vanilla backup, `.bak` copy, stock DLL
+
+**Operator Override**:
+A user-supplied image file (`<ICAO>_<OPERATOR>.<ext>`) in the Photo Library that takes precedence over the baseline type-generic photograph for flights matching both Aircraft Type and Operator.
+_Avoid_: Custom skin, livery file, texture override

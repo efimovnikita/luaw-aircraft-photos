@@ -1,0 +1,6 @@
+/implement Тикет: ".tickets/companion-installer/01-companion-http-shell.md". Контекст: "docs/specs/companion-installer.md"
+/implement Тикет: ".tickets/companion-installer/02-steam-dll-install-restore.md". Контекст: "docs/specs/companion-installer.md"
+/implement Тикет: ".tickets/companion-installer/03-settings-and-logs.md". Контекст: "docs/specs/companion-installer.md"
+/implement Тикет: ".tickets/companion-installer/04-photo-manager-local.md". Контекст: "docs/specs/companion-installer.md"
+/implement Тикет: ".tickets/companion-installer/05-wikimedia-online-search.md". Контекст: "docs/specs/companion-installer.md"
+/implement Тикет: ".tickets/companion-installer/06-ci-release-packaging-docs.md". Контекст: "docs/specs/companion-installer.md"
