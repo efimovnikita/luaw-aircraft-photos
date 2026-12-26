@@ -1,5 +1,6 @@
 #include "companion/api_routes.hpp"
 #include "core/dll_inspector.hpp"
+#include "core/photo_library.hpp"
 #include "core/steam_locator.hpp"
 
 #include <httplib.h>
@@ -589,6 +590,191 @@ void test_config_open_dir_and_logs() {
     server.stop();
 }
 
+std::string make_fake_jpeg(const std::string &payload = "jpegdata") {
+    return std::string("\xFF\xD8\xFF\xE0", 4) + payload;
+}
+
+std::string make_fake_png(const std::string &payload = "pngdata") {
+    return std::string("\x89PNG\r\n\x1A\n", 8) + payload;
+}
+
+std::string make_fake_webp(const std::string &payload = "webpdata") {
+    return std::string("RIFF\x24\x00\x00\x00WEBP", 12) + payload;
+}
+
+void test_photo_manager_local_crud() {
+    TempDirGuard tmp("photo_mgr");
+    const fs::path game_dir = tmp.path / "game";
+    const fs::path payload_dir = tmp.path / "payload";
+    const fs::path payload_photos = payload_dir / "aircraft_photos";
+    const fs::path local_app = tmp.path / "localappdata";
+    fs::create_directories(game_dir);
+    fs::create_directories(payload_photos);
+    fs::create_directories(local_app);
+
+    const fs::path target_dll = game_dir / luaw::kTargetDllName;
+    const fs::path payload_dll = payload_dir / luaw::kTargetDllName;
+    fs::copy_file(FIXTURE_ORIGINAL_V1, target_dll, fs::copy_options::overwrite_existing);
+    fs::copy_file(FIXTURE_MOD_V100, payload_dll, fs::copy_options::overwrite_existing);
+
+    const std::string orig_a320 = make_fake_jpeg("ORIG_A320");
+    const std::string orig_b738 = make_fake_jpeg("ORIG_B738");
+    write_file_bytes(payload_photos / "A320.jpg", orig_a320);
+    write_file_bytes(payload_photos / "B738.jpg", orig_b738);
+    write_file_bytes(payload_photos / "attribution.json",
+                     R"({"A320":{"name":"Airbus A320","file":"A320.jpg","artist":"Hugo","license":"CC BY-SA 4.0","source_url":"https://example.com/a320","status":"downloaded"},"B738":{"name":"Boeing 737-800","file":"B738.jpg","artist":"Bob","license":"CC0","source_url":"https://example.com/b738","status":"downloaded"}})");
+    write_file_bytes(tmp.path / "secret.txt", "TOP_SECRET");
+
+    luaw::CompanionOptions opts;
+    opts.game_dir = game_dir;
+    opts.payload_dll = payload_dll;
+    opts.payload_photos_dir = payload_photos;
+    opts.local_app_data_override = local_app;
+    opts.disable_auto_detect = true;
+    opts.auto_exit_timeout = std::chrono::seconds(30);
+
+    luaw::CompanionServer server(std::move(opts));
+    CHECK(server.start());
+    httplib::Client cli("127.0.0.1", server.port());
+    httplib::Headers hdrs{{"X-CSRF-Token", server.csrf_token()}};
+
+    // 1. Before install: read_only = true, preview served from payload
+    {
+        auto r = cli.Get("/api/photos");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["read_only"] == true);
+        CHECK(j["count"] == 2);
+        CHECK(j["types"][0]["icao"] == "A320");
+        CHECK(j["types"][0]["base_source"] == "payload");
+        CHECK(j["types"][0]["base_file"] == "A320.jpg");
+
+        auto img = cli.Get("/api/photos/image?file=A320.jpg&source=payload");
+        CHECK(img != nullptr && img->status == 200);
+        CHECK(img->get_header_value("Content-Type") == "image/jpeg");
+        CHECK(img->body == orig_a320);
+    }
+
+    // 2. Path traversal attempts rejected with 400
+    {
+        CHECK(cli.Get("/api/photos/image?file=../secret.txt&source=payload")->status == 400);
+        CHECK(cli.Get("/api/photos/image?file=..%5Csecret.txt&source=payload")->status == 400);
+        CHECK(cli.Get("/api/photos/image?file=sub/A320.jpg&source=payload")->status == 400);
+    }
+
+    // 3. Install mod -> read_only becomes false
+    {
+        auto r = cli.Post("/api/install", hdrs, "{}", "application/json");
+        CHECK(r != nullptr && r->status == 200);
+        auto p = cli.Get("/api/photos");
+        CHECK(p != nullptr && p->status == 200);
+        auto j = json::parse(p->body);
+        CHECK(j["read_only"] == false);
+        CHECK(j["types"][0]["base_source"] == "installed");
+    }
+
+    // 4. Reject fake extension (JPEG bytes with .png), bad magic bytes, forbidden tokens, and >10 MB
+    {
+        auto r_fake = cli.Post("/api/photos/upload?icao=A320&filename=bad.png",
+                               hdrs, make_fake_jpeg(), "application/octet-stream");
+        CHECK(r_fake != nullptr && r_fake->status == 400);
+
+        auto r_bad = cli.Post("/api/photos/upload?icao=A320&filename=bad.jpg",
+                              hdrs, "NOT_AN_IMAGE", "application/octet-stream");
+        CHECK(r_bad != nullptr && r_bad->status == 400);
+
+        auto r_tok = cli.Post("/api/photos/upload?icao=A320&operator=DL_H&filename=ok.jpg",
+                              hdrs, make_fake_jpeg(), "application/octet-stream");
+        CHECK(r_tok != nullptr && r_tok->status == 400);
+
+        std::string too_big = make_fake_jpeg();
+        too_big.resize(luaw::kMaxPhotoSizeBytes + 1, 'X');
+        auto r_big = cli.Post("/api/photos/upload?icao=A320&filename=big.jpg",
+                              hdrs, too_big, "application/octet-stream");
+        CHECK(r_big != nullptr && r_big->status == 413);
+    }
+
+    // 5. Replace base A320.jpg with A320.png -> old A320.jpg removed, attribution updated (name preserved)
+    const std::string custom_png = make_fake_png("CUSTOM_A320_PNG");
+    {
+        auto r = cli.Post("/api/photos/upload?icao=a320&filename=myplane.png",
+                          hdrs, custom_png, "application/octet-stream");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["ok"] == true);
+        CHECK(j["icao"] == "A320");
+        CHECK(j["file"] == "A320.png");
+        CHECK(!fs::exists(game_dir / "aircraft_photos" / "A320.jpg"));
+        CHECK(fs::exists(game_dir / "aircraft_photos" / "A320.png"));
+
+        auto attr = json::parse(read_file_text(game_dir / "aircraft_photos" / "attribution.json"));
+        CHECK(attr["A320"]["name"] == "Airbus A320");
+        CHECK(attr["A320"]["file"] == "A320.png");
+        CHECK(attr["A320"]["status"] == "user_upload");
+        CHECK(attr["A320"]["license"] == "Custom (local file)");
+        CHECK(attr["A320"]["artist"] == "");
+
+        auto img = cli.Get("/api/photos/image?file=A320.png&source=installed");
+        CHECK(img != nullptr && img->status == 200);
+        CHECK(img->get_header_value("Content-Type") == "image/png");
+        CHECK(img->body == custom_png);
+    }
+
+    // 6. Add Operator Override A320_DLH.webp via multipart/form-data, then replace with A320_DLH.jpg
+    {
+        httplib::MultipartFormDataItems items = {
+            {"icao", "a320", "", ""},
+            {"operator", "dlh", "", ""},
+            {"file", make_fake_webp("DLH_WEBP"), "livery.webp", "image/webp"},
+        };
+        auto r1 = cli.Post("/api/photos/upload", hdrs, items);
+        CHECK(r1 != nullptr && r1->status == 200);
+        CHECK(fs::exists(game_dir / "aircraft_photos" / "A320_DLH.webp"));
+
+        auto r2 = cli.Post("/api/photos/upload?icao=A320&operator=DLH&filename=livery.jpg",
+                           hdrs, make_fake_jpeg("DLH_JPG"), "application/octet-stream");
+        CHECK(r2 != nullptr && r2->status == 200);
+        CHECK(!fs::exists(game_dir / "aircraft_photos" / "A320_DLH.webp"));
+        CHECK(fs::exists(game_dir / "aircraft_photos" / "A320_DLH.jpg"));
+
+        auto p = cli.Get("/api/photos");
+        auto j = json::parse(p->body);
+        CHECK(j["types"][0]["is_custom_base"] == true);
+        CHECK(j["types"][0]["overrides"].size() == 1);
+        CHECK(j["types"][0]["overrides"][0]["operator"] == "DLH");
+        CHECK(j["types"][0]["overrides"][0]["file"] == "A320_DLH.jpg");
+    }
+
+    // 7. DELETE /api/photos/override
+    {
+        auto d1 = cli.Delete("/api/photos/override?icao=A320&operator=DLH", hdrs);
+        CHECK(d1 != nullptr && d1->status == 200);
+        CHECK(!fs::exists(game_dir / "aircraft_photos" / "A320_DLH.jpg"));
+
+        auto d2 = cli.Delete("/api/photos/override?icao=A320&operator=DLH", hdrs);
+        CHECK(d2 != nullptr && d2->status == 404);
+    }
+
+    // 8. POST /api/photos/reset-base restores A320.jpg and attribution.json entry from payload
+    {
+        json body{{"icao", "A320"}};
+        auto r = cli.Post("/api/photos/reset-base", hdrs, body.dump(), "application/json");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["ok"] == true);
+        CHECK(j["file"] == "A320.jpg");
+        CHECK(!fs::exists(game_dir / "aircraft_photos" / "A320.png"));
+        CHECK(read_file_text(game_dir / "aircraft_photos" / "A320.jpg") == orig_a320);
+
+        auto attr = json::parse(read_file_text(game_dir / "aircraft_photos" / "attribution.json"));
+        CHECK(attr["A320"]["status"] == "downloaded");
+        CHECK(attr["A320"]["artist"] == "Hugo");
+        CHECK(attr["A320"]["license"] == "CC BY-SA 4.0");
+    }
+
+    server.stop();
+}
+
 } // namespace
 
 int main() {
@@ -600,6 +786,7 @@ int main() {
     test_steam_vdf_and_acf_parsing();
     test_dll_lifecycle_and_photo_sync_via_http();
     test_config_open_dir_and_logs();
+    test_photo_manager_local_crud();
 
     if (g_failures > 0) {
         std::cerr << g_failures << " test check(s) failed.\n";

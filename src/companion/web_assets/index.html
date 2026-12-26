@@ -177,6 +177,125 @@
       white-space: pre-wrap;
       word-break: break-word;
     }
+    .readonly-banner {
+      margin-bottom: 12px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid #92400e;
+      background: rgba(146, 64, 14, 0.16);
+      color: #fcd34d;
+      font-size: 0.85rem;
+      display: none;
+    }
+    .readonly-banner.show { display: block; }
+    select {
+      padding: 8px 10px;
+      background: #0d1218;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      color: var(--text);
+      font-size: 0.85rem;
+    }
+    .photo-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 12px;
+      margin-top: 14px;
+      max-height: 460px;
+      overflow-y: auto;
+      padding-right: 4px;
+    }
+    .photo-card {
+      background: #0d1218;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .photo-card:hover { border-color: var(--accent); }
+    .photo-card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+    .photo-card img {
+      width: 100%;
+      height: 100px;
+      object-fit: cover;
+      display: block;
+      background: #090d12;
+    }
+    .photo-card .meta {
+      padding: 8px 10px;
+    }
+    .photo-card .icao {
+      font-weight: 600;
+      font-size: 0.88rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+    }
+    .photo-card .name {
+      font-size: 0.78rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mini-badge {
+      font-size: 0.68rem;
+      padding: 1px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .mini-badge.custom { border-color: #1d4ed8; color: #93c5fd; }
+    .detail-panel {
+      margin-top: 16px;
+      padding: 14px;
+      background: #0d1218;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      display: none;
+    }
+    .detail-panel.show { display: block; }
+    .detail-layout {
+      display: grid;
+      grid-template-columns: 260px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    @media (max-width: 720px) {
+      .detail-layout { grid-template-columns: 1fr; }
+    }
+    .detail-preview {
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #090d12;
+    }
+    .ov-list {
+      margin-top: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ov-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 10px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+    .ov-item img {
+      width: 72px;
+      height: 44px;
+      object-fit: cover;
+      border-radius: 4px;
+    }
+    .ov-item .ov-info { flex: 1; font-size: 0.85rem; }
   </style>
 </head>
 <body>
@@ -221,6 +340,55 @@
       </div>
 
       <div id="install-msg" class="msg-box"></div>
+    </section>
+
+    <section class="card" id="photo-manager-card">
+      <h2>Photo Manager</h2>
+      <div id="pm-readonly-banner" class="readonly-banner">
+        Read-only preview from <code>payload/aircraft_photos/</code>. Install the mod first to customize photos or add Operator Overrides.
+      </div>
+      <div class="row">
+        <input id="pm-search" type="text" placeholder="Search by ICAO or aircraft name...">
+        <select id="pm-filter">
+          <option value="all">All types</option>
+          <option value="custom">Customized base</option>
+          <option value="overrides">With Operator Overrides</option>
+        </select>
+        <button id="pm-refresh" type="button">Refresh</button>
+      </div>
+      <div id="pm-count" class="muted" style="margin-top: 8px;">-</div>
+      <div id="pm-grid" class="photo-grid"></div>
+
+      <div id="pm-detail" class="detail-panel">
+        <div class="row" style="justify-content: space-between; margin-bottom: 10px;">
+          <div>
+            <strong id="pm-detail-title">-</strong>
+            <span id="pm-detail-badge" class="mini-badge" style="margin-left: 8px;">Default</span>
+          </div>
+          <button id="pm-detail-close" type="button">Close</button>
+        </div>
+        <div class="detail-layout">
+          <img id="pm-detail-img" class="detail-preview" alt="">
+          <div>
+            <p class="muted" id="pm-detail-attr">-</p>
+            <div class="actions" style="margin-top: 10px;">
+              <input id="pm-base-file" type="file" accept=".jpg,.jpeg,.png,.webp" style="display:none;">
+              <button id="pm-upload-base" class="primary" type="button">Upload Custom Photo</button>
+              <button id="pm-reset-base" type="button">Reset to Default</button>
+            </div>
+            <div style="margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px;">
+              <strong style="font-size: 0.9rem;">Operator Overrides</strong>
+              <div id="pm-ov-list" class="ov-list"></div>
+              <div class="row" style="margin-top: 10px;">
+                <input id="pm-ov-operator" type="text" placeholder="Operator ICAO (e.g. DLH)" style="max-width: 190px; min-width: 140px;">
+                <input id="pm-ov-file" type="file" accept=".jpg,.jpeg,.png,.webp">
+                <button id="pm-ov-upload" type="button">Add Override</button>
+              </div>
+            </div>
+            <div id="pm-msg" class="msg-box"></div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section class="card" id="settings-card">
@@ -287,6 +455,28 @@
       const logOutputEl = document.getElementById('log-output');
       let lastLogText = '';
 
+      const pmReadOnlyBanner = document.getElementById('pm-readonly-banner');
+      const pmSearch = document.getElementById('pm-search');
+      const pmFilter = document.getElementById('pm-filter');
+      const pmCountEl = document.getElementById('pm-count');
+      const pmGrid = document.getElementById('pm-grid');
+      const pmDetail = document.getElementById('pm-detail');
+      const pmDetailTitle = document.getElementById('pm-detail-title');
+      const pmDetailBadge = document.getElementById('pm-detail-badge');
+      const pmDetailImg = document.getElementById('pm-detail-img');
+      const pmDetailAttr = document.getElementById('pm-detail-attr');
+      const pmBaseFile = document.getElementById('pm-base-file');
+      const pmUploadBaseBtn = document.getElementById('pm-upload-base');
+      const pmResetBaseBtn = document.getElementById('pm-reset-base');
+      const pmOvList = document.getElementById('pm-ov-list');
+      const pmOvOperator = document.getElementById('pm-ov-operator');
+      const pmOvFile = document.getElementById('pm-ov-file');
+      const pmOvUploadBtn = document.getElementById('pm-ov-upload');
+      const pmMsgBox = document.getElementById('pm-msg');
+      let pmCatalog = { read_only: true, types: [] };
+      let pmSelectedIcao = null;
+      let pmCacheBust = Date.now();
+
       function setConnected(ok, text) {
         connBadge.className = 'badge ' + (ok ? 'ok' : 'err');
         connBadge.textContent = text;
@@ -336,6 +526,158 @@
         const shown = (data.lines && data.lines.length) || 0;
         logMetaEl.textContent = shown + ' of ' + (data.total_lines || 0) + ' lines';
         logOutputEl.textContent = lastLogText || '(empty log file)';
+      }
+
+      function photoImgUrl(file, source) {
+        return '/api/photos/image?file=' + encodeURIComponent(file) +
+               '&source=' + encodeURIComponent(source || 'installed') +
+               '&_=' + pmCacheBust;
+      }
+
+      function renderPhotoGrid() {
+        const q = (pmSearch.value || '').trim().toLowerCase();
+        const flt = pmFilter.value;
+        const filtered = (pmCatalog.types || []).filter(function (t) {
+          if (q && t.icao.toLowerCase().indexOf(q) === -1 && (t.name || '').toLowerCase().indexOf(q) === -1) {
+            return false;
+          }
+          if (flt === 'custom' && !t.is_custom_base) return false;
+          if (flt === 'overrides' && (!t.overrides || t.overrides.length === 0)) return false;
+          return true;
+        });
+
+        pmCountEl.textContent = filtered.length + ' of ' + ((pmCatalog.types || []).length) + ' aircraft types';
+        pmGrid.innerHTML = '';
+        filtered.forEach(function (t) {
+          const card = document.createElement('div');
+          card.className = 'photo-card' + (t.icao === pmSelectedIcao ? ' selected' : '');
+          card.addEventListener('click', function () {
+            pmSelectedIcao = t.icao;
+            renderPhotoGrid();
+            renderPhotoDetail(t);
+          });
+          if (t.base_file) {
+            const img = document.createElement('img');
+            img.loading = 'lazy';
+            img.src = photoImgUrl(t.base_file, t.base_source);
+            img.alt = t.icao;
+            card.appendChild(img);
+          }
+          const meta = document.createElement('div');
+          meta.className = 'meta';
+          const row = document.createElement('div');
+          row.className = 'icao';
+          const codeSpan = document.createElement('span');
+          codeSpan.textContent = t.icao;
+          row.appendChild(codeSpan);
+          if (t.is_custom_base) {
+            const b = document.createElement('span');
+            b.className = 'mini-badge custom';
+            b.textContent = 'Custom';
+            row.appendChild(b);
+          } else if (t.overrides && t.overrides.length > 0) {
+            const b = document.createElement('span');
+            b.className = 'mini-badge';
+            b.textContent = '+' + t.overrides.length;
+            row.appendChild(b);
+          }
+          const nm = document.createElement('div');
+          nm.className = 'name';
+          nm.textContent = t.name || t.icao;
+          meta.appendChild(row);
+          meta.appendChild(nm);
+          card.appendChild(meta);
+          pmGrid.appendChild(card);
+        });
+      }
+
+      function renderPhotoDetail(t) {
+        if (!t) {
+          pmDetail.className = 'detail-panel';
+          return;
+        }
+        pmDetail.className = 'detail-panel show';
+        pmDetailTitle.textContent = t.icao + ' — ' + (t.name || t.icao);
+        pmDetailBadge.textContent = t.is_custom_base ? 'Custom' : 'Default';
+        pmDetailBadge.className = 'mini-badge' + (t.is_custom_base ? ' custom' : '');
+        pmDetailImg.src = t.base_file ? photoImgUrl(t.base_file, t.base_source) : '';
+        const attr = t.attribution || {};
+        const parts = [];
+        if (attr.license) parts.push('License: ' + attr.license);
+        if (attr.artist) parts.push('Author: ' + attr.artist);
+        pmDetailAttr.textContent = parts.join(' · ') || 'No attribution metadata.';
+
+        const ro = !!pmCatalog.read_only;
+        pmUploadBaseBtn.disabled = ro;
+        pmResetBaseBtn.disabled = ro || !t.has_payload_default;
+        pmOvOperator.disabled = ro;
+        pmOvFile.disabled = ro;
+        pmOvUploadBtn.disabled = ro;
+
+        pmOvList.innerHTML = '';
+        const ovs = t.overrides || [];
+        if (ovs.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'muted';
+          empty.textContent = 'No Operator Overrides added.';
+          pmOvList.appendChild(empty);
+        } else {
+          ovs.forEach(function (ov) {
+            const item = document.createElement('div');
+            item.className = 'ov-item';
+            const im = document.createElement('img');
+            im.src = photoImgUrl(ov.file, 'installed');
+            im.alt = ov.operator;
+            const info = document.createElement('div');
+            info.className = 'ov-info';
+            info.textContent = ov.operator + ' (' + ov.file + ')';
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.textContent = 'Delete';
+            del.disabled = ro;
+            del.addEventListener('click', async function () {
+              const res = await fetch('/api/photos/override?icao=' + encodeURIComponent(t.icao) +
+                                      '&operator=' + encodeURIComponent(ov.operator), {
+                method: 'DELETE',
+                headers: { 'X-CSRF-Token': csrfToken }
+              });
+              const data = await res.json().catch(() => ({}));
+              showMessageIn(pmMsgBox, res.ok ? ('Deleted override ' + ov.operator + '.') : (data.error || 'Delete failed.'), !res.ok);
+              if (res.ok) await refreshPhotos();
+            });
+            item.appendChild(im);
+            item.appendChild(info);
+            item.appendChild(del);
+            pmOvList.appendChild(item);
+          });
+        }
+      }
+
+      async function refreshPhotos() {
+        const res = await fetch('/api/photos');
+        if (!res.ok) return;
+        pmCatalog = await res.json();
+        pmCacheBust = Date.now();
+        pmReadOnlyBanner.className = 'readonly-banner' + (pmCatalog.read_only ? ' show' : '');
+        renderPhotoGrid();
+        if (pmSelectedIcao) {
+          const found = (pmCatalog.types || []).find(function (t) { return t.icao === pmSelectedIcao; });
+          renderPhotoDetail(found || null);
+        }
+      }
+
+      async function uploadPhotoFile(icao, operator, file) {
+        const fd = new FormData();
+        fd.append('icao', icao);
+        if (operator) fd.append('operator', operator);
+        fd.append('file', file, file.name);
+        const res = await fetch('/api/photos/upload', {
+          method: 'POST',
+          headers: { 'X-CSRF-Token': csrfToken },
+          body: fd
+        });
+        const data = await res.json().catch(() => ({}));
+        return { ok: res.ok, data };
       }
 
       async function apiPost(path, payload) {
@@ -429,7 +771,52 @@
         refreshStatus();
         refreshConfig();
         refreshLogs();
+        refreshPhotos();
         showMessage('', false);
+      });
+
+      pmSearch.addEventListener('input', renderPhotoGrid);
+      pmFilter.addEventListener('change', renderPhotoGrid);
+      document.getElementById('pm-refresh').addEventListener('click', function () {
+        refreshPhotos().catch(function () {});
+      });
+      document.getElementById('pm-detail-close').addEventListener('click', function () {
+        pmSelectedIcao = null;
+        renderPhotoGrid();
+        renderPhotoDetail(null);
+      });
+      pmUploadBaseBtn.addEventListener('click', function () {
+        if (!pmSelectedIcao) return;
+        pmBaseFile.value = '';
+        pmBaseFile.click();
+      });
+      pmBaseFile.addEventListener('change', async function () {
+        if (!pmSelectedIcao || !pmBaseFile.files || !pmBaseFile.files[0]) return;
+        const r = await uploadPhotoFile(pmSelectedIcao, '', pmBaseFile.files[0]);
+        showMessageIn(pmMsgBox, r.ok ? ('Saved ' + r.data.file + '.') : (r.data.error || 'Upload failed.'), !r.ok);
+        if (r.ok) await refreshPhotos();
+      });
+      pmResetBaseBtn.addEventListener('click', async function () {
+        if (!pmSelectedIcao) return;
+        const r = await apiPost('/api/photos/reset-base', { icao: pmSelectedIcao });
+        showMessageIn(pmMsgBox, r.ok ? ('Reset ' + r.data.icao + ' to default.') : (r.data.error || 'Reset failed.'), !r.ok);
+        if (r.ok) await refreshPhotos();
+      });
+      pmOvUploadBtn.addEventListener('click', async function () {
+        if (!pmSelectedIcao) return;
+        const op = (pmOvOperator.value || '').trim();
+        const file = pmOvFile.files && pmOvFile.files[0];
+        if (!op || !file) {
+          showMessageIn(pmMsgBox, 'Enter an Operator ICAO code and choose an image file.', true);
+          return;
+        }
+        const r = await uploadPhotoFile(pmSelectedIcao, op, file);
+        showMessageIn(pmMsgBox, r.ok ? ('Saved override ' + r.data.file + '.') : (r.data.error || 'Upload failed.'), !r.ok);
+        if (r.ok) {
+          pmOvOperator.value = '';
+          pmOvFile.value = '';
+          await refreshPhotos();
+        }
       });
 
       document.getElementById('btn-save-config').addEventListener('click', async function () {
@@ -489,6 +876,7 @@
       refreshStatus().catch(function () {});
       refreshConfig().catch(function () {});
       refreshLogs().catch(function () {});
+      refreshPhotos().catch(function () {});
     })();
   </script>
 </body>

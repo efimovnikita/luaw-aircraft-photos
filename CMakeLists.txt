@@ -52,6 +52,7 @@ endif()
 add_library(luaw_companion_lib STATIC
     src/core/steam_locator.cpp
     src/core/dll_inspector.cpp
+    src/core/photo_library.cpp
     src/companion/api_routes.cpp
 )
 
@@ -61,6 +62,7 @@ target_include_directories(luaw_companion_lib PUBLIC
 )
 
 target_link_libraries(luaw_companion_lib PUBLIC
+    photo_core
     ws2_32
     bcrypt
     advapi32

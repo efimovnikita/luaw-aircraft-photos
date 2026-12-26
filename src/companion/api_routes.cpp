@@ -1,6 +1,7 @@
 #include "companion/api_routes.hpp"
 
 #include "core/dll_inspector.hpp"
+#include "core/photo_library.hpp"
 #include "core/steam_locator.hpp"
 
 #include <httplib.h>
@@ -194,6 +195,7 @@ CompanionServer::CompanionServer(CompanionOptions options)
         }
     }
     last_activity_ns_.store(steady_now_ns(), std::memory_order_relaxed);
+    server_->set_payload_max_length(kMaxPhotoSizeBytes + 2u * 1024u * 1024u);
     setup_routes();
 }
 
@@ -664,6 +666,191 @@ void CompanionServer::setup_routes() {
             {"total_lines", total_lines},
             {"lines", std::move(lines_arr)},
             {"text", std::move(joined)},
+        }.dump(), "application/json; charset=utf-8");
+    });
+
+    server_->Get("/api/photos", [this](const httplib::Request &, httplib::Response &res) {
+        record_activity();
+        res.set_header("Cache-Control", "no-store");
+        std::string source;
+        const fs::path gd = current_game_dir(source);
+        const DllInspectionResult ins = inspect_dll_status(gd, options_.payload_dll);
+        const fs::path installed_dir = gd.empty() ? fs::path{} : resolve_effective_photos_dir(gd);
+        std::error_code ec;
+        const bool installed_dir_ok = !installed_dir.empty() &&
+                                      fs::exists(installed_dir, ec) &&
+                                      fs::is_directory(installed_dir, ec);
+        const bool read_only = !installed_dir_ok ||
+                               (ins.status != DllStatus::ProxyActive &&
+                                ins.status != DllStatus::UpdateAvailable);
+        json out = build_photo_catalog_json(installed_dir, options_.payload_photos_dir, read_only);
+        res.set_content(out.dump(), "application/json; charset=utf-8");
+    });
+
+    server_->Get("/api/photos/image", [this](const httplib::Request &req, httplib::Response &res) {
+        record_activity();
+        if (!req.has_param("file")) {
+            res.status = 400;
+            res.set_content(json{{"ok", false}, {"error", "Missing 'file' parameter."}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+        const std::string filename = req.get_param_value("file");
+        if (!is_safe_image_filename(filename)) {
+            res.status = 400;
+            res.set_content(json{{"ok", false}, {"error", "Invalid image filename."}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+        const std::string src_param = req.has_param("source") ? req.get_param_value("source") : "installed";
+        fs::path base_dir;
+        if (src_param == "payload") {
+            base_dir = options_.payload_photos_dir;
+        } else if (src_param == "installed") {
+            std::string source;
+            const fs::path gd = current_game_dir(source);
+            base_dir = gd.empty() ? fs::path{} : resolve_effective_photos_dir(gd);
+        } else {
+            res.status = 400;
+            res.set_content(json{{"ok", false}, {"error", "Invalid 'source' parameter."}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+
+        const auto safe_path = resolve_safe_image_path(base_dir, filename);
+        if (!safe_path) {
+            res.status = 404;
+            res.set_content(json{{"ok", false}, {"error", "Image not found."}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+
+        std::ifstream in(*safe_path, std::ios::binary);
+        if (!in) {
+            res.status = 404;
+            res.set_content(json{{"ok", false}, {"error", "Failed to read image."}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+        std::string data((std::istreambuf_iterator<char>(in)),
+                         std::istreambuf_iterator<char>());
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(data, image_content_type(filename));
+    });
+
+    server_->Post("/api/photos/upload", [this](const httplib::Request &req, httplib::Response &res) {
+        record_activity();
+        if (!require_csrf(req, res)) return;
+        std::string source;
+        const fs::path gd = current_game_dir(source);
+        std::error_code ec;
+        if (gd.empty() || !fs::exists(gd, ec) || !fs::is_directory(gd, ec)) {
+            res.status = 400;
+            res.set_content(json{{"ok", false}, {"error", "Game directory is not configured."}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+        const fs::path installed_dir = resolve_effective_photos_dir(gd);
+
+        std::string icao;
+        std::string op;
+        std::string filename_hint;
+        std::string bytes;
+
+        if (req.is_multipart_form_data()) {
+            if (req.has_file("icao")) icao = req.get_file_value("icao").content;
+            if (req.has_file("operator")) op = req.get_file_value("operator").content;
+            if (req.has_file("file")) {
+                const auto f = req.get_file_value("file");
+                filename_hint = f.filename;
+                bytes = f.content;
+            }
+            if (icao.empty() && req.has_param("icao")) icao = req.get_param_value("icao");
+            if (op.empty() && req.has_param("operator")) op = req.get_param_value("operator");
+            if (filename_hint.empty() && req.has_param("filename")) filename_hint = req.get_param_value("filename");
+        } else {
+            if (req.has_param("icao")) icao = req.get_param_value("icao");
+            else icao = req.get_header_value("X-Photo-ICAO");
+            if (req.has_param("operator")) op = req.get_param_value("operator");
+            else op = req.get_header_value("X-Photo-Operator");
+            if (req.has_param("filename")) filename_hint = req.get_param_value("filename");
+            else filename_hint = req.get_header_value("X-Photo-Filename");
+            bytes = req.body;
+        }
+
+        AttributionUpdate attr;
+        attr.title = "";
+        attr.artist = "";
+        attr.license = "Custom (local file)";
+        attr.source_url = "";
+        attr.status = "user_upload";
+
+        const PhotoSaveResult save = save_photo_asset(
+            installed_dir, trim_copy(icao), trim_copy(op), trim_copy(filename_hint), bytes, attr);
+        res.status = save.http_status;
+        if (!save.ok) {
+            res.set_content(json{{"ok", false}, {"error", save.error}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+        res.set_content(json{
+            {"ok", true},
+            {"icao", save.icao},
+            {"operator", save.operator_code},
+            {"file", save.filename},
+            {"is_override", save.is_override},
+        }.dump(), "application/json; charset=utf-8");
+    });
+
+    server_->Delete("/api/photos/override", [this](const httplib::Request &req, httplib::Response &res) {
+        record_activity();
+        if (!require_csrf(req, res)) return;
+        std::string source;
+        const fs::path gd = current_game_dir(source);
+        const fs::path installed_dir = gd.empty() ? fs::path{} : resolve_effective_photos_dir(gd);
+        const std::string icao = req.has_param("icao") ? req.get_param_value("icao") : "";
+        const std::string op = req.has_param("operator") ? req.get_param_value("operator") : "";
+
+        const PhotoDeleteResult del = delete_operator_override(installed_dir, trim_copy(icao), trim_copy(op));
+        res.status = del.http_status;
+        if (!del.ok) {
+            res.set_content(json{{"ok", false}, {"error", del.error}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+        res.set_content(json{
+            {"ok", true},
+            {"icao", del.icao},
+            {"operator", del.operator_code},
+            {"removed", del.removed_count},
+        }.dump(), "application/json; charset=utf-8");
+    });
+
+    server_->Post("/api/photos/reset-base", [this](const httplib::Request &req, httplib::Response &res) {
+        record_activity();
+        if (!require_csrf(req, res)) return;
+        std::string source;
+        const fs::path gd = current_game_dir(source);
+        const fs::path installed_dir = gd.empty() ? fs::path{} : resolve_effective_photos_dir(gd);
+        std::string icao;
+        try {
+            json body = req.body.empty() ? json::object() : json::parse(req.body);
+            if (body.is_object() && body.contains("icao") && body["icao"].is_string()) {
+                icao = body["icao"].get<std::string>();
+            }
+        } catch (...) {
+        }
+        const PhotoResetResult rst = reset_base_photo(installed_dir, options_.payload_photos_dir, trim_copy(icao));
+        res.status = rst.http_status;
+        if (!rst.ok) {
+            res.set_content(json{{"ok", false}, {"error", rst.error}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+        res.set_content(json{
+            {"ok", true},
+            {"icao", rst.icao},
+            {"file", rst.filename},
         }.dump(), "application/json; charset=utf-8");
     });
 
