@@ -296,6 +296,38 @@
       border-radius: 4px;
     }
     .ov-item .ov-info { flex: 1; font-size: 0.85rem; }
+    .wiki-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .wiki-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .wiki-card img {
+      width: 100%;
+      height: 110px;
+      object-fit: cover;
+      background: #090d12;
+    }
+    .wiki-card .wmeta {
+      padding: 8px;
+      font-size: 0.76rem;
+      color: var(--muted);
+      flex: 1;
+    }
+    .wiki-card .wmeta button {
+      margin-top: 6px;
+      width: 100%;
+      padding: 5px 8px;
+      font-size: 0.78rem;
+    }
   </style>
 </head>
 <body>
@@ -385,6 +417,20 @@
                 <button id="pm-ov-upload" type="button">Add Override</button>
               </div>
             </div>
+            <div style="margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px;">
+              <strong style="font-size: 0.9rem;">Find Online (Wikimedia Commons)</strong>
+              <p class="muted" style="margin-top: 2px;">
+                Requests go to Wikimedia Commons only when you click Search or select a photo.
+              </p>
+              <div class="row" style="margin-top: 8px;">
+                <input id="pm-wiki-query" type="text" placeholder="Search Wikimedia Commons...">
+                <button id="pm-wiki-search" type="button">Find Online</button>
+              </div>
+              <div id="pm-wiki-results" class="wiki-grid"></div>
+              <div class="actions" style="margin-top: 8px;">
+                <button id="pm-wiki-more" type="button" style="display:none;">Show 3 more</button>
+              </div>
+            </div>
             <div id="pm-msg" class="msg-box"></div>
           </div>
         </div>
@@ -472,10 +518,16 @@
       const pmOvOperator = document.getElementById('pm-ov-operator');
       const pmOvFile = document.getElementById('pm-ov-file');
       const pmOvUploadBtn = document.getElementById('pm-ov-upload');
+      const pmWikiQuery = document.getElementById('pm-wiki-query');
+      const pmWikiSearchBtn = document.getElementById('pm-wiki-search');
+      const pmWikiResults = document.getElementById('pm-wiki-results');
+      const pmWikiMoreBtn = document.getElementById('pm-wiki-more');
       const pmMsgBox = document.getElementById('pm-msg');
       let pmCatalog = { read_only: true, types: [] };
       let pmSelectedIcao = null;
       let pmCacheBust = Date.now();
+      let pmWikiOffset = 0;
+      let pmWikiLastQuery = '';
 
       function setConnected(ok, text) {
         connBadge.className = 'badge ' + (ok ? 'ok' : 'err');
@@ -613,6 +665,17 @@
         pmOvOperator.disabled = ro;
         pmOvFile.disabled = ro;
         pmOvUploadBtn.disabled = ro;
+        pmWikiQuery.disabled = ro;
+        pmWikiSearchBtn.disabled = ro;
+
+        const defaultQuery = (t.name || t.icao) + (pmOvOperator.value.trim() ? (' ' + pmOvOperator.value.trim()) : '');
+        if (!pmWikiQuery.value || pmWikiLastQuery !== defaultQuery) {
+          pmWikiQuery.value = defaultQuery;
+          pmWikiLastQuery = defaultQuery;
+        }
+        pmWikiResults.innerHTML = '';
+        pmWikiMoreBtn.style.display = 'none';
+        pmWikiOffset = 0;
 
         pmOvList.innerHTML = '';
         const ovs = t.overrides || [];
@@ -765,6 +828,75 @@
         const r = await apiPost('/api/restore', {});
         applyStatus(r.data);
         showMessage(r.data.message || (r.ok ? 'Restored.' : 'Restore failed.'), !r.ok);
+      });
+
+      async function runWikiSearch(offset) {
+        const q = (pmWikiQuery.value || '').trim();
+        if (!q || !pmSelectedIcao) return;
+        showMessageIn(pmMsgBox, 'Searching Wikimedia Commons...', false);
+        const res = await fetch('/api/photos/search?query=' + encodeURIComponent(q) + '&offset=' + encodeURIComponent(offset));
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          showMessageIn(pmMsgBox, data.error || 'Wikimedia search failed.', true);
+          return;
+        }
+        showMessageIn(pmMsgBox, '', false);
+        pmWikiOffset = data.next_offset || 0;
+        pmWikiMoreBtn.style.display = data.has_more ? 'inline-block' : 'none';
+        pmWikiResults.innerHTML = '';
+        const cands = data.candidates || [];
+        if (cands.length === 0) {
+          const empty = document.createElement('div');
+          empty.className = 'muted';
+          empty.textContent = 'No horizontal photos found. Try refining the query.';
+          pmWikiResults.appendChild(empty);
+          return;
+        }
+        const op = (pmOvOperator.value || '').trim();
+        cands.forEach(function (c) {
+          const card = document.createElement('div');
+          card.className = 'wiki-card';
+          const im = document.createElement('img');
+          im.src = c.thumb_url || c.download_url;
+          im.alt = c.title || '';
+          const wm = document.createElement('div');
+          wm.className = 'wmeta';
+          const line1 = document.createElement('div');
+          line1.textContent = c.width + 'x' + c.height + (c.license ? (' · ' + c.license) : '');
+          const line2 = document.createElement('div');
+          line2.textContent = c.artist || c.title || '';
+          const useBtn = document.createElement('button');
+          useBtn.type = 'button';
+          useBtn.className = 'primary';
+          useBtn.textContent = op ? ('Use for ' + op.toUpperCase()) : 'Use this photo';
+          useBtn.addEventListener('click', async function () {
+            showMessageIn(pmMsgBox, 'Downloading photo...', false);
+            const r = await apiPost('/api/photos/download', {
+              icao: pmSelectedIcao,
+              operator: op,
+              download_url: c.download_url,
+              title: c.title || '',
+              artist: c.artist || '',
+              license: c.license || '',
+              source_url: c.source_url || ''
+            });
+            showMessageIn(pmMsgBox, r.ok ? ('Saved ' + r.data.file + '.') : (r.data.error || 'Download failed.'), !r.ok);
+            if (r.ok) await refreshPhotos();
+          });
+          wm.appendChild(line1);
+          wm.appendChild(line2);
+          wm.appendChild(useBtn);
+          card.appendChild(im);
+          card.appendChild(wm);
+          pmWikiResults.appendChild(card);
+        });
+      }
+
+      pmWikiSearchBtn.addEventListener('click', function () {
+        runWikiSearch(0).catch(function () {});
+      });
+      pmWikiMoreBtn.addEventListener('click', function () {
+        runWikiSearch(pmWikiOffset).catch(function () {});
       });
 
       document.getElementById('btn-refresh').addEventListener('click', function () {

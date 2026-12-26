@@ -2,6 +2,7 @@
 #include "core/dll_inspector.hpp"
 #include "core/photo_library.hpp"
 #include "core/steam_locator.hpp"
+#include "core/wikimedia_client.hpp"
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
@@ -775,6 +776,211 @@ void test_photo_manager_local_crud() {
     server.stop();
 }
 
+void test_wikimedia_search_and_download_mock() {
+    TempDirGuard tmp("wikimedia");
+    const fs::path game_dir = tmp.path / "game";
+    const fs::path payload_dir = tmp.path / "payload";
+    const fs::path payload_photos = payload_dir / "aircraft_photos";
+    const fs::path local_app = tmp.path / "localappdata";
+    fs::create_directories(game_dir);
+    fs::create_directories(payload_photos);
+    fs::create_directories(local_app);
+
+    fs::copy_file(FIXTURE_ORIGINAL_V1, game_dir / luaw::kTargetDllName, fs::copy_options::overwrite_existing);
+    fs::copy_file(FIXTURE_MOD_V100, payload_dir / luaw::kTargetDllName, fs::copy_options::overwrite_existing);
+    write_file_bytes(payload_photos / "A320.jpg", make_fake_jpeg("ORIG_A320"));
+    write_file_bytes(payload_photos / "attribution.json",
+                     R"({"A320":{"name":"Airbus A320","file":"A320.jpg","artist":"Orig","license":"CC0","source_url":"","status":"downloaded"}})");
+
+    // Start local mock Wikimedia server
+    httplib::Server mock_wiki;
+    const int mock_port = mock_wiki.bind_to_any_port("127.0.0.1");
+    CHECK(mock_port > 0);
+    const std::string base_url = "http://127.0.0.1:" + std::to_string(mock_port);
+
+    const std::string ok_png = make_fake_png("WIKI_A320_PNG");
+    std::string big_jpg = make_fake_jpeg();
+    big_jpg.resize(luaw::kMaxPhotoSizeBytes + 4096, 'Z');
+
+    mock_wiki.Get("/w/api.php", [base_url](const httplib::Request &req, httplib::Response &res) {
+        const std::string offset = req.has_param("gsroffset") ? req.get_param_value("gsroffset") : "0";
+        if (offset == "0") {
+            json resp = {
+                {"continue", {{"gsroffset", 12}}},
+                {"query", {{"pages", {
+                    // Filtered out: vertical
+                    {"1", {{"index", 1}, {"title", "File:Vertical.jpg"}, {"imageinfo", json::array({{
+                        {"mime", "image/jpeg"}, {"width", 600}, {"height", 900},
+                        {"url", base_url + "/img/ok.png"}, {"thumburl", base_url + "/img/ok.png"}
+                    }})}}},
+                    // Filtered out: too small
+                    {"2", {{"index", 2}, {"title", "File:Tiny.jpg"}, {"imageinfo", json::array({{
+                        {"mime", "image/jpeg"}, {"width", 300}, {"height", 200},
+                        {"url", base_url + "/img/ok.png"}, {"thumburl", base_url + "/img/ok.png"}
+                    }})}}},
+                    // Filtered out: SVG / diagram
+                    {"3", {{"index", 3}, {"title", "File:A320_diagram.svg"}, {"imageinfo", json::array({{
+                        {"mime", "image/svg+xml"}, {"width", 1200}, {"height", 800},
+                        {"url", base_url + "/img/ok.png"}, {"thumburl", base_url + "/img/ok.png"}
+                    }})}}},
+                    // Valid #1
+                    {"4", {{"index", 4}, {"title", "File:A320_1.png"}, {"imageinfo", json::array({{
+                        {"mime", "image/png"}, {"width", 1200}, {"height", 800},
+                        {"url", base_url + "/img/ok.png"}, {"thumburl", base_url + "/img/ok.png"},
+                        {"descriptionurl", "https://commons.wikimedia.org/wiki/File:A320_1.png"},
+                        {"extmetadata", {
+                            {"Artist", {{"value", "<a href=\"#\">Jane Spotter</a>"}}},
+                            {"LicenseShortName", {{"value", "CC BY-SA 4.0"}}}
+                        }}
+                    }})}}},
+                    // Valid #2
+                    {"5", {{"index", 5}, {"title", "File:A320_2.jpg"}, {"imageinfo", json::array({{
+                        {"mime", "image/jpeg"}, {"width", 1024}, {"height", 680},
+                        {"url", base_url + "/img/ok.png"}, {"thumburl", base_url + "/img/ok.png"}
+                    }})}}},
+                    // Valid #3
+                    {"6", {{"index", 6}, {"title", "File:A320_3.webp"}, {"imageinfo", json::array({{
+                        {"mime", "image/webp"}, {"width", 1600}, {"height", 900},
+                        {"url", base_url + "/img/ok.png"}, {"thumburl", base_url + "/img/ok.png"}
+                    }})}}},
+                    // Valid #4 (should NOT appear in limit=3)
+                    {"7", {{"index", 7}, {"title", "File:A320_4.jpg"}, {"imageinfo", json::array({{
+                        {"mime", "image/jpeg"}, {"width", 1280}, {"height", 720},
+                        {"url", base_url + "/img/ok.png"}, {"thumburl", base_url + "/img/ok.png"}
+                    }})}}},
+                }}}}
+            };
+            res.set_content(resp.dump(), "application/json");
+        } else {
+            json resp = {
+                {"query", {{"pages", {
+                    {"8", {{"index", 1}, {"title", "File:A320_page2.jpg"}, {"imageinfo", json::array({{
+                        {"mime", "image/jpeg"}, {"width", 1200}, {"height", 800},
+                        {"url", base_url + "/img/ok.png"}, {"thumburl", base_url + "/img/ok.png"}
+                    }})}}},
+                }}}}
+            };
+            res.set_content(resp.dump(), "application/json");
+        }
+    });
+
+    mock_wiki.Get("/img/ok.png", [ok_png](const httplib::Request &, httplib::Response &res) {
+        res.set_content(ok_png, "image/png");
+    });
+    mock_wiki.Get("/img/bad.jpg", [](const httplib::Request &, httplib::Response &res) {
+        res.set_content("NOT_IMAGE_BYTES", "image/jpeg");
+    });
+    mock_wiki.Get("/img/big.jpg", [big_jpg](const httplib::Request &, httplib::Response &res) {
+        res.set_content(big_jpg, "image/jpeg");
+    });
+
+    std::thread mock_thread([&mock_wiki]() { mock_wiki.listen_after_bind(); });
+
+    luaw::CompanionOptions opts;
+    opts.game_dir = game_dir;
+    opts.payload_dll = payload_dir / luaw::kTargetDllName;
+    opts.payload_photos_dir = payload_photos;
+    opts.local_app_data_override = local_app;
+    opts.disable_auto_detect = true;
+    opts.wikimedia_endpoint.use_tls = false;
+    opts.wikimedia_endpoint.host = "127.0.0.1";
+    opts.wikimedia_endpoint.port = mock_port;
+    opts.wikimedia_endpoint.api_path = "/w/api.php";
+    opts.auto_exit_timeout = std::chrono::seconds(30);
+
+    luaw::CompanionServer server(std::move(opts));
+    CHECK(server.start());
+    httplib::Client cli("127.0.0.1", server.port());
+    cli.set_read_timeout(10, 0);
+    httplib::Headers hdrs{{"X-CSRF-Token", server.csrf_token()}};
+
+    CHECK(cli.Post("/api/install", hdrs, "{}", "application/json")->status == 200);
+
+    // 1. Search filters out vertical/tiny/SVG and returns exactly 3 horizontal candidates + pagination
+    int next_offset = 0;
+    {
+        auto r = cli.Get("/api/photos/search?query=Airbus%20A320&offset=0");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["ok"] == true);
+        CHECK(j["candidates"].size() == 3);
+        CHECK(j["has_more"] == true);
+        next_offset = j["next_offset"].get<int>();
+        CHECK(next_offset == 12);
+        CHECK(j["candidates"][0]["title"] == "File:A320_1.png");
+        CHECK(j["candidates"][0]["artist"] == "Jane Spotter");
+        CHECK(j["candidates"][0]["license"] == "CC BY-SA 4.0");
+        CHECK(j["candidates"][1]["title"] == "File:A320_2.jpg");
+        CHECK(j["candidates"][2]["title"] == "File:A320_3.webp");
+    }
+
+    // 2. Pagination offset=12
+    {
+        auto r = cli.Get("/api/photos/search?query=Airbus%20A320&offset=" + std::to_string(next_offset));
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["ok"] == true);
+        CHECK(j["has_more"] == false);
+        CHECK(j["candidates"].size() == 1);
+        CHECK(j["candidates"][0]["title"] == "File:A320_page2.jpg");
+    }
+
+    // 3. Reject untrusted host, corrupt bytes, and >10 MB
+    {
+        json evil{{"icao", "A320"}, {"download_url", "https://evil.example.com/x.jpg"}};
+        CHECK(cli.Post("/api/photos/download", hdrs, evil.dump(), "application/json")->status == 400);
+
+        json bad{{"icao", "A320"}, {"download_url", base_url + "/img/bad.jpg"}};
+        CHECK(cli.Post("/api/photos/download", hdrs, bad.dump(), "application/json")->status == 400);
+
+        json big{{"icao", "A320"}, {"download_url", base_url + "/img/big.jpg"}};
+        CHECK(cli.Post("/api/photos/download", hdrs, big.dump(), "application/json")->status == 413);
+    }
+
+    // 4. Download valid image as base A320 -> replaces A320.jpg with A320.png and updates attribution.json
+    {
+        json body{
+            {"icao", "A320"},
+            {"download_url", base_url + "/img/ok.png"},
+            {"title", "File:A320_1.png"},
+            {"artist", "Jane Spotter"},
+            {"license", "CC BY-SA 4.0"},
+            {"source_url", "https://commons.wikimedia.org/wiki/File:A320_1.png"},
+        };
+        auto r = cli.Post("/api/photos/download", hdrs, body.dump(), "application/json");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["ok"] == true);
+        CHECK(j["file"] == "A320.png");
+        CHECK(!fs::exists(game_dir / "aircraft_photos" / "A320.jpg"));
+        CHECK(read_file_text(game_dir / "aircraft_photos" / "A320.png") == ok_png);
+
+        auto attr = json::parse(read_file_text(game_dir / "aircraft_photos" / "attribution.json"));
+        CHECK(attr["A320"]["name"] == "Airbus A320");
+        CHECK(attr["A320"]["file"] == "A320.png");
+        CHECK(attr["A320"]["artist"] == "Jane Spotter");
+        CHECK(attr["A320"]["license"] == "CC BY-SA 4.0");
+        CHECK(attr["A320"]["status"] == "wikimedia_custom");
+        CHECK(attr["A320"]["source_url"] == "https://commons.wikimedia.org/wiki/File:A320_1.png");
+    }
+
+    // 5. Download valid image as Operator Override A320_AFR.png
+    {
+        json body{
+            {"icao", "A320"},
+            {"operator", "AFR"},
+            {"download_url", base_url + "/img/ok.png"},
+        };
+        auto r = cli.Post("/api/photos/download", hdrs, body.dump(), "application/json");
+        CHECK(r != nullptr && r->status == 200);
+        CHECK(fs::exists(game_dir / "aircraft_photos" / "A320_AFR.png"));
+    }
+
+    server.stop();
+    mock_wiki.stop();
+    if (mock_thread.joinable()) mock_thread.join();
+}
+
 } // namespace
 
 int main() {
@@ -787,6 +993,7 @@ int main() {
     test_dll_lifecycle_and_photo_sync_via_http();
     test_config_open_dir_and_logs();
     test_photo_manager_local_crud();
+    test_wikimedia_search_and_download_mock();
 
     if (g_failures > 0) {
         std::cerr << g_failures << " test check(s) failed.\n";

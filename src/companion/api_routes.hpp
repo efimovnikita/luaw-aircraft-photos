@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/wikimedia_client.hpp"
+
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -28,6 +30,8 @@ struct CompanionOptions {
     std::filesystem::path payload_photos_dir;
     // Override %LOCALAPPDATA% for isolated tests.
     std::filesystem::path local_app_data_override;
+    // Override Wikimedia Commons API endpoint (for mock HTTP server tests).
+    WikimediaEndpoint wikimedia_endpoint;
     // Disable Steam registry auto-detection (useful in isolated tests).
     bool disable_auto_detect = false;
     // Optional fixed CSRF token (if empty, a cryptographically random hex token is generated).

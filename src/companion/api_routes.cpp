@@ -3,6 +3,7 @@
 #include "core/dll_inspector.hpp"
 #include "core/photo_library.hpp"
 #include "core/steam_locator.hpp"
+#include "core/wikimedia_client.hpp"
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
@@ -851,6 +852,123 @@ void CompanionServer::setup_routes() {
             {"ok", true},
             {"icao", rst.icao},
             {"file", rst.filename},
+        }.dump(), "application/json; charset=utf-8");
+    });
+
+    server_->Get("/api/photos/search", [this](const httplib::Request &req, httplib::Response &res) {
+        record_activity();
+        res.set_header("Cache-Control", "no-store");
+        const std::string query = req.has_param("query") ? trim_copy(req.get_param_value("query")) : "";
+        int offset = 0;
+        if (req.has_param("offset")) {
+            try {
+                offset = std::max(0, std::stoi(req.get_param_value("offset")));
+            } catch (...) {
+                offset = 0;
+            }
+        }
+        WikimediaClient client(options_.wikimedia_endpoint);
+        const WikimediaSearchResult sr = client.search_candidates(query, offset, 3);
+        res.status = sr.http_status;
+        if (!sr.ok) {
+            res.set_content(json{{"ok", false}, {"error", sr.error}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+        json cands = json::array();
+        for (const auto &c : sr.candidates) {
+            cands.push_back(json{
+                {"title", c.title},
+                {"thumb_url", c.thumb_url},
+                {"download_url", c.download_url},
+                {"width", c.width},
+                {"height", c.height},
+                {"mime", c.mime},
+                {"artist", c.artist},
+                {"license", c.license},
+                {"source_url", c.source_url},
+            });
+        }
+        res.set_content(json{
+            {"ok", true},
+            {"query", sr.query},
+            {"offset", sr.offset},
+            {"next_offset", sr.next_offset},
+            {"has_more", sr.has_more},
+            {"candidates", std::move(cands)},
+        }.dump(), "application/json; charset=utf-8");
+    });
+
+    server_->Post("/api/photos/download", [this](const httplib::Request &req, httplib::Response &res) {
+        record_activity();
+        if (!require_csrf(req, res)) return;
+        std::string source;
+        const fs::path gd = current_game_dir(source);
+        std::error_code ec;
+        if (gd.empty() || !fs::exists(gd, ec) || !fs::is_directory(gd, ec)) {
+            res.status = 400;
+            res.set_content(json{{"ok", false}, {"error", "Game directory is not configured."}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+        const fs::path installed_dir = resolve_effective_photos_dir(gd);
+
+        json body;
+        try {
+            body = json::parse(req.body);
+        } catch (const std::exception &e) {
+            res.status = 400;
+            res.set_content(json{{"ok", false}, {"error", e.what()}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+        if (!body.is_object()) {
+            res.status = 400;
+            res.set_content(json{{"ok", false}, {"error", "Request body must be a JSON object."}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+
+        const std::string icao = trim_copy(body.value("icao", ""));
+        const std::string op = trim_copy(body.value("operator", ""));
+        const std::string download_url = trim_copy(body.value("download_url", ""));
+        if (icao.empty() || download_url.empty()) {
+            res.status = 400;
+            res.set_content(json{{"ok", false}, {"error", "Missing 'icao' or 'download_url'."}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+
+        WikimediaClient client(options_.wikimedia_endpoint);
+        const WikimediaDownloadResult dl = client.download_image(download_url);
+        if (!dl.ok) {
+            res.status = dl.http_status;
+            res.set_content(json{{"ok", false}, {"error", dl.error}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+
+        AttributionUpdate attr;
+        attr.title = body.value("title", "");
+        attr.artist = body.value("artist", "");
+        attr.license = body.value("license", "Wikimedia Commons");
+        attr.source_url = body.value("source_url", "");
+        attr.status = "wikimedia_custom";
+
+        const PhotoSaveResult save = save_photo_asset(
+            installed_dir, icao, op, "", dl.bytes, attr);
+        res.status = save.http_status;
+        if (!save.ok) {
+            res.set_content(json{{"ok", false}, {"error", save.error}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+        res.set_content(json{
+            {"ok", true},
+            {"icao", save.icao},
+            {"operator", save.operator_code},
+            {"file", save.filename},
+            {"is_override", save.is_override},
         }.dump(), "application/json; charset=utf-8");
     });
 
