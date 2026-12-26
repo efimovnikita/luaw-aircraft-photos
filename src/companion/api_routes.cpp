@@ -9,10 +9,13 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <bcrypt.h>
+#include <shellapi.h>
 #include <shobjidl.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <fstream>
 #include <random>
 
@@ -24,6 +27,42 @@ using json = nlohmann::json;
 namespace {
 
 constexpr const wchar_t *kCompanionDataSubdir = L"luaw-aircraft-photos";
+constexpr const wchar_t *kConfigFileName = L"aircraft_photos.json";
+constexpr const wchar_t *kLogFileName = L"aircraft_photos.log";
+constexpr const char *kDefaultPhotosDir = "aircraft_photos";
+
+std::string trim_copy(std::string s) {
+    while (!s.empty() &&
+           (s.back() == ' ' || s.back() == '\t' || s.back() == '\r' || s.back() == '\n')) {
+        s.pop_back();
+    }
+    size_t start = 0;
+    while (start < s.size() &&
+           (s[start] == ' ' || s[start] == '\t' || s[start] == '\r' || s[start] == '\n')) {
+        ++start;
+    }
+    if (start > 0) {
+        s.erase(0, start);
+    }
+    return s;
+}
+
+json read_raw_config_object(const fs::path &cfg_path, bool &exists_out) {
+    exists_out = false;
+    std::error_code ec;
+    if (cfg_path.empty() || !fs::exists(cfg_path, ec) || !fs::is_regular_file(cfg_path, ec)) {
+        return json::object();
+    }
+    exists_out = true;
+    std::ifstream in(cfg_path, std::ios::binary);
+    if (!in) return json::object();
+    try {
+        json j = json::parse(in);
+        if (j.is_object()) return j;
+    } catch (...) {
+    }
+    return json::object();
+}
 
 int64_t steady_now_ns() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -239,6 +278,48 @@ std::string CompanionServer::build_status_json() const {
     return out.dump();
 }
 
+std::string CompanionServer::build_config_json() const {
+    std::string source;
+    const fs::path gd = current_game_dir(source);
+    const fs::path cfg_path = gd.empty() ? fs::path{} : (gd / kConfigFileName);
+
+    bool exists = false;
+    const json raw = read_raw_config_object(cfg_path, exists);
+
+    int window_x = -1;
+    int window_y = -1;
+    std::string photos_dir = kDefaultPhotosDir;
+
+    if (auto it = raw.find("window_x"); it != raw.end() && it->is_number_integer()) {
+        window_x = it->get<int>();
+    }
+    if (auto it = raw.find("window_y"); it != raw.end() && it->is_number_integer()) {
+        window_y = it->get<int>();
+    }
+    if (auto it = raw.find("photos_dir"); it != raw.end() && it->is_string()) {
+        const std::string v = trim_copy(it->get<std::string>());
+        if (!v.empty()) {
+            photos_dir = v;
+        }
+    }
+
+    const fs::path resolved_photos_dir = gd.empty() ? fs::path{} : resolve_effective_photos_dir(gd);
+    std::error_code ec;
+    const bool photos_dir_exists = !resolved_photos_dir.empty() &&
+                                   fs::exists(resolved_photos_dir, ec) &&
+                                   fs::is_directory(resolved_photos_dir, ec);
+
+    return json{
+        {"window_x", window_x},
+        {"window_y", window_y},
+        {"photos_dir", photos_dir},
+        {"resolved_photos_dir", resolved_photos_dir.u8string()},
+        {"photos_dir_exists", photos_dir_exists},
+        {"config_path", cfg_path.u8string()},
+        {"exists", exists},
+    }.dump();
+}
+
 void CompanionServer::record_activity() {
     last_activity_ns_.store(steady_now_ns(), std::memory_order_relaxed);
 }
@@ -410,6 +491,180 @@ void CompanionServer::setup_routes() {
         out["companion_version"] = LUAW_VERSION;
         res.status = act.ok ? 200 : 400;
         res.set_content(out.dump(), "application/json; charset=utf-8");
+    });
+
+    server_->Get("/api/config", [this](const httplib::Request &, httplib::Response &res) {
+        record_activity();
+        res.set_header("Cache-Control", "no-store");
+        res.set_content(build_config_json(), "application/json; charset=utf-8");
+    });
+
+    server_->Post("/api/config", [this](const httplib::Request &req, httplib::Response &res) {
+        record_activity();
+        if (!require_csrf(req, res)) return;
+        std::string source;
+        const fs::path gd = current_game_dir(source);
+        std::error_code ec;
+        if (gd.empty() || !fs::exists(gd, ec) || !fs::is_directory(gd, ec)) {
+            res.status = 400;
+            res.set_content(json{{"ok", false}, {"error", "Game directory is not configured or does not exist."}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+        try {
+            json body = req.body.empty() ? json::object() : json::parse(req.body);
+            if (!body.is_object()) {
+                res.status = 400;
+                res.set_content(json{{"ok", false}, {"error", "Request body must be a JSON object."}}.dump(),
+                                "application/json; charset=utf-8");
+                return;
+            }
+
+            const fs::path cfg_path = gd / kConfigFileName;
+            bool exists = false;
+            json cfg = read_raw_config_object(cfg_path, exists);
+            if (!cfg.contains("window_x") || !cfg["window_x"].is_number_integer()) {
+                cfg["window_x"] = -1;
+            }
+            if (!cfg.contains("window_y") || !cfg["window_y"].is_number_integer()) {
+                cfg["window_y"] = -1;
+            }
+            if (!cfg.contains("photos_dir") || !cfg["photos_dir"].is_string() ||
+                trim_copy(cfg["photos_dir"].get<std::string>()).empty()) {
+                cfg["photos_dir"] = kDefaultPhotosDir;
+            }
+
+            if (auto it = body.find("photos_dir"); it != body.end()) {
+                if (!it->is_string()) {
+                    res.status = 400;
+                    res.set_content(json{{"ok", false}, {"error", "'photos_dir' must be a string."}}.dump(),
+                                    "application/json; charset=utf-8");
+                    return;
+                }
+                const std::string pdir = trim_copy(it->get<std::string>());
+                if (pdir.empty()) {
+                    res.status = 400;
+                    res.set_content(json{{"ok", false}, {"error", "'photos_dir' cannot be empty."}}.dump(),
+                                    "application/json; charset=utf-8");
+                    return;
+                }
+                cfg["photos_dir"] = pdir;
+            }
+
+            if (body.value("reset_window_pos", false)) {
+                cfg["window_x"] = -1;
+                cfg["window_y"] = -1;
+            }
+
+            std::ofstream out_file(cfg_path, std::ios::binary | std::ios::trunc);
+            if (!out_file) {
+                res.status = 500;
+                res.set_content(json{{"ok", false}, {"error", "Failed to write aircraft_photos.json."}}.dump(),
+                                "application/json; charset=utf-8");
+                return;
+            }
+            out_file << cfg.dump(2) << "\n";
+            out_file.close();
+
+            json out = json::parse(build_config_json());
+            out["ok"] = true;
+            res.set_content(out.dump(), "application/json; charset=utf-8");
+        } catch (const std::exception &e) {
+            res.status = 400;
+            res.set_content(json{{"ok", false}, {"error", e.what()}}.dump(),
+                            "application/json; charset=utf-8");
+        }
+    });
+
+    server_->Post("/api/open-photos-dir", [this](const httplib::Request &req, httplib::Response &res) {
+        record_activity();
+        if (!require_csrf(req, res)) return;
+        std::string source;
+        const fs::path gd = current_game_dir(source);
+        std::error_code ec;
+        if (gd.empty() || !fs::exists(gd, ec) || !fs::is_directory(gd, ec)) {
+            res.status = 400;
+            res.set_content(json{{"ok", false}, {"error", "Game directory is not configured or does not exist."}}.dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+        const fs::path resolved = resolve_effective_photos_dir(gd);
+        if (resolved.empty() || !fs::exists(resolved, ec) || !fs::is_directory(resolved, ec)) {
+            res.status = 400;
+            res.set_content(json{{"ok", false},
+                                 {"error", "Photo Library folder does not exist yet: " + resolved.u8string()}}
+                                .dump(),
+                            "application/json; charset=utf-8");
+            return;
+        }
+        const HINSTANCE hi = ShellExecuteW(
+            nullptr, L"open", resolved.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        const bool ok = reinterpret_cast<intptr_t>(hi) > 32;
+        res.status = ok ? 200 : 500;
+        res.set_content(json{{"ok", ok}, {"resolved_photos_dir", resolved.u8string()}}.dump(),
+                        "application/json; charset=utf-8");
+    });
+
+    server_->Get("/api/logs", [this](const httplib::Request &req, httplib::Response &res) {
+        record_activity();
+        res.set_header("Cache-Control", "no-store");
+        int max_lines = 200;
+        if (req.has_param("lines")) {
+            try {
+                max_lines = std::stoi(req.get_param_value("lines"));
+            } catch (...) {
+                max_lines = 200;
+            }
+        }
+        max_lines = std::max(1, std::min(max_lines, 2000));
+
+        std::string source;
+        const fs::path gd = current_game_dir(source);
+        const fs::path log_path = gd.empty() ? fs::path{} : (gd / kLogFileName);
+        std::error_code ec;
+        if (log_path.empty() || !fs::exists(log_path, ec) || !fs::is_regular_file(log_path, ec)) {
+            res.set_content(json{
+                {"ok", true},
+                {"exists", false},
+                {"log_path", log_path.u8string()},
+                {"total_lines", 0},
+                {"lines", json::array()},
+                {"text", ""},
+            }.dump(), "application/json; charset=utf-8");
+            return;
+        }
+
+        std::ifstream in(log_path, std::ios::binary);
+        std::deque<std::string> tail;
+        size_t total_lines = 0;
+        std::string line;
+        while (std::getline(in, line)) {
+            if (!line.empty() && line.back() == '\r') {
+                line.pop_back();
+            }
+            ++total_lines;
+            tail.push_back(std::move(line));
+            if (static_cast<int>(tail.size()) > max_lines) {
+                tail.pop_front();
+            }
+        }
+
+        json lines_arr = json::array();
+        std::string joined;
+        for (size_t i = 0; i < tail.size(); ++i) {
+            if (i > 0) joined.push_back('\n');
+            joined += tail[i];
+            lines_arr.push_back(tail[i]);
+        }
+
+        res.set_content(json{
+            {"ok", true},
+            {"exists", true},
+            {"log_path", log_path.u8string()},
+            {"total_lines", total_lines},
+            {"lines", std::move(lines_arr)},
+            {"text", std::move(joined)},
+        }.dump(), "application/json; charset=utf-8");
     });
 
     server_->Get("/api/events", [this](const httplib::Request &, httplib::Response &res) {

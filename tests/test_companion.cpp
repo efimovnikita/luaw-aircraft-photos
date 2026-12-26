@@ -469,6 +469,126 @@ void test_dll_lifecycle_and_photo_sync_via_http() {
     server.stop();
 }
 
+void test_config_open_dir_and_logs() {
+    TempDirGuard tmp("cfg_logs");
+    const fs::path game_dir = tmp.path / "game";
+    fs::create_directories(game_dir);
+
+    luaw::CompanionOptions opts;
+    opts.game_dir = game_dir;
+    opts.disable_auto_detect = true;
+    opts.auto_exit_timeout = std::chrono::seconds(30);
+
+    luaw::CompanionServer server(std::move(opts));
+    CHECK(server.start());
+    httplib::Client cli("127.0.0.1", server.port());
+    httplib::Headers hdrs{{"X-CSRF-Token", server.csrf_token()}};
+
+    // 1. GET /api/config returns defaults when aircraft_photos.json is missing
+    {
+        auto r = cli.Get("/api/config");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["window_x"] == -1);
+        CHECK(j["window_y"] == -1);
+        CHECK(j["photos_dir"] == "aircraft_photos");
+        CHECK(j["exists"] == false);
+        CHECK(j["resolved_photos_dir"] == (game_dir / "aircraft_photos").lexically_normal().u8string());
+    }
+
+    // 2. POST /api/config saves custom photos_dir and preserves existing window coords
+    write_file_bytes(game_dir / "aircraft_photos.json",
+                     R"({"window_x":120,"window_y":240,"photos_dir":"aircraft_photos"})");
+    {
+        json body{{"photos_dir", "custom_photos"}};
+        auto r = cli.Post("/api/config", hdrs, body.dump(), "application/json");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["ok"] == true);
+        CHECK(j["window_x"] == 120);
+        CHECK(j["window_y"] == 240);
+        CHECK(j["photos_dir"] == "custom_photos");
+        CHECK(j["exists"] == true);
+        CHECK(j["resolved_photos_dir"] == (game_dir / "custom_photos").lexically_normal().u8string());
+
+        auto saved = json::parse(read_file_text(game_dir / "aircraft_photos.json"));
+        CHECK(saved["window_x"] == 120);
+        CHECK(saved["window_y"] == 240);
+        CHECK(saved["photos_dir"] == "custom_photos");
+    }
+
+    // 3. POST /api/config with reset_window_pos:true sets window_x=-1, window_y=-1
+    {
+        json body{{"reset_window_pos", true}};
+        auto r = cli.Post("/api/config", hdrs, body.dump(), "application/json");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["ok"] == true);
+        CHECK(j["window_x"] == -1);
+        CHECK(j["window_y"] == -1);
+        CHECK(j["photos_dir"] == "custom_photos");
+
+        auto saved = json::parse(read_file_text(game_dir / "aircraft_photos.json"));
+        CHECK(saved["window_x"] == -1);
+        CHECK(saved["window_y"] == -1);
+        CHECK(saved["photos_dir"] == "custom_photos");
+    }
+
+    // 4. POST /api/config rejects empty photos_dir
+    {
+        json body{{"photos_dir", "   "}};
+        auto r = cli.Post("/api/config", hdrs, body.dump(), "application/json");
+        CHECK(r != nullptr && r->status == 400);
+    }
+
+    // 5. POST /api/open-photos-dir returns clear error when folder does not exist yet
+    {
+        auto r = cli.Post("/api/open-photos-dir", hdrs, "{}", "application/json");
+        CHECK(r != nullptr && r->status == 400);
+        auto j = json::parse(r->body);
+        CHECK(j["ok"] == false);
+        CHECK(j.contains("error"));
+    }
+
+    // 6. GET /api/logs when log file is missing
+    {
+        auto r = cli.Get("/api/logs");
+        CHECK(r != nullptr && r->status == 200);
+        auto j = json::parse(r->body);
+        CHECK(j["ok"] == true);
+        CHECK(j["exists"] == false);
+        CHECK(j["total_lines"] == 0);
+        CHECK(j["lines"].is_array() && j["lines"].empty());
+    }
+
+    // 7. GET /api/logs returns last N lines (tail)
+    {
+        std::string content;
+        for (int i = 1; i <= 250; ++i) {
+            content += "line " + std::to_string(i) + "\n";
+        }
+        write_file_bytes(game_dir / "aircraft_photos.log", content);
+
+        auto r_default = cli.Get("/api/logs");
+        CHECK(r_default != nullptr && r_default->status == 200);
+        auto jd = json::parse(r_default->body);
+        CHECK(jd["exists"] == true);
+        CHECK(jd["total_lines"] == 250);
+        CHECK(jd["lines"].size() == 200);
+        CHECK(jd["lines"][0] == "line 51");
+        CHECK(jd["lines"][199] == "line 250");
+
+        auto r_tail = cli.Get("/api/logs?lines=5");
+        CHECK(r_tail != nullptr && r_tail->status == 200);
+        auto jt = json::parse(r_tail->body);
+        CHECK(jt["lines"].size() == 5);
+        CHECK(jt["lines"][0] == "line 246");
+        CHECK(jt["lines"][4] == "line 250");
+    }
+
+    server.stop();
+}
+
 } // namespace
 
 int main() {
@@ -479,6 +599,7 @@ int main() {
     test_resolve_companion_data_dir();
     test_steam_vdf_and_acf_parsing();
     test_dll_lifecycle_and_photo_sync_via_http();
+    test_config_open_dir_and_logs();
 
     if (g_failures > 0) {
         std::cerr << g_failures << " test check(s) failed.\n";

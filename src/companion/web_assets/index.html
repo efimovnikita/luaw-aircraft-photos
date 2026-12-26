@@ -162,6 +162,21 @@
       gap: 10px;
       flex-wrap: wrap;
     }
+    pre.log-box {
+      margin: 12px 0 0;
+      padding: 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #0d1218;
+      color: var(--text);
+      font-family: Consolas, monospace;
+      font-size: 0.78rem;
+      line-height: 1.45;
+      max-height: 280px;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
   </style>
 </head>
 <body>
@@ -208,6 +223,36 @@
       <div id="install-msg" class="msg-box"></div>
     </section>
 
+    <section class="card" id="settings-card">
+      <h2>Settings</h2>
+      <label class="field-label" for="photos-dir-input">Photo Library directory (<code>photos_dir</code>)</label>
+      <div class="row">
+        <input id="photos-dir-input" type="text" placeholder="aircraft_photos">
+        <button id="btn-save-config" class="primary" type="button">Save</button>
+      </div>
+      <p class="muted" style="margin-top: 8px;">
+        Resolved: <code id="resolved-photos-dir">-</code> &middot;
+        Window position: <code id="window-pos-label">-</code>
+      </p>
+      <div class="actions">
+        <button id="btn-reset-window-pos" type="button">Reset Photo Window Position</button>
+        <button id="btn-open-photos-dir" type="button">Open Photo Library Folder</button>
+      </div>
+      <div id="settings-msg" class="msg-box"></div>
+    </section>
+
+    <section class="card" id="logs-card">
+      <h2>Logs</h2>
+      <p class="muted">
+        Tail of <code>aircraft_photos.log</code>: <span id="log-meta">-</span>
+      </p>
+      <div class="actions">
+        <button id="btn-refresh-logs" type="button">Refresh</button>
+        <button id="btn-copy-logs" type="button">Copy</button>
+      </div>
+      <pre id="log-output" class="log-box">No logs loaded yet.</pre>
+    </section>
+
     <section class="card">
       <h2>Session</h2>
       <p class="muted">
@@ -234,20 +279,63 @@
       const installBtn = document.getElementById('btn-install');
       const restoreBtn = document.getElementById('btn-restore');
       const msgBox = document.getElementById('install-msg');
+      const photosDirInput = document.getElementById('photos-dir-input');
+      const resolvedPhotosDirEl = document.getElementById('resolved-photos-dir');
+      const windowPosEl = document.getElementById('window-pos-label');
+      const settingsMsgBox = document.getElementById('settings-msg');
+      const logMetaEl = document.getElementById('log-meta');
+      const logOutputEl = document.getElementById('log-output');
+      let lastLogText = '';
 
       function setConnected(ok, text) {
         connBadge.className = 'badge ' + (ok ? 'ok' : 'err');
         connBadge.textContent = text;
       }
 
-      function showMessage(text, isError) {
+      function showMessageIn(el, text, isError) {
         if (!text) {
-          msgBox.className = 'msg-box';
-          msgBox.textContent = '';
+          el.className = 'msg-box';
+          el.textContent = '';
           return;
         }
-        msgBox.className = 'msg-box show ' + (isError ? 'err' : 'ok');
-        msgBox.textContent = text;
+        el.className = 'msg-box show ' + (isError ? 'err' : 'ok');
+        el.textContent = text;
+      }
+
+      function showMessage(text, isError) {
+        showMessageIn(msgBox, text, isError);
+      }
+
+      function applyConfig(cfg) {
+        if (typeof cfg.photos_dir === 'string') {
+          photosDirInput.value = cfg.photos_dir;
+        }
+        resolvedPhotosDirEl.textContent = cfg.resolved_photos_dir || '-';
+        const wx = cfg.window_x ?? -1;
+        const wy = cfg.window_y ?? -1;
+        windowPosEl.textContent = (wx === -1 && wy === -1) ? 'auto (-1, -1)' : (wx + ', ' + wy);
+      }
+
+      async function refreshConfig() {
+        const res = await fetch('/api/config');
+        if (!res.ok) return;
+        applyConfig(await res.json());
+      }
+
+      async function refreshLogs() {
+        const res = await fetch('/api/logs?lines=200');
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data.exists) {
+          lastLogText = '';
+          logMetaEl.textContent = 'Log file does not exist yet.';
+          logOutputEl.textContent = '(aircraft_photos.log has not been created yet)';
+          return;
+        }
+        lastLogText = data.text || '';
+        const shown = (data.lines && data.lines.length) || 0;
+        logMetaEl.textContent = shown + ' of ' + (data.total_lines || 0) + ' lines';
+        logOutputEl.textContent = lastLogText || '(empty log file)';
       }
 
       async function apiPost(path, payload) {
@@ -339,7 +427,40 @@
 
       document.getElementById('btn-refresh').addEventListener('click', function () {
         refreshStatus();
+        refreshConfig();
+        refreshLogs();
         showMessage('', false);
+      });
+
+      document.getElementById('btn-save-config').addEventListener('click', async function () {
+        const r = await apiPost('/api/config', { photos_dir: photosDirInput.value.trim() });
+        if (r.ok) applyConfig(r.data);
+        showMessageIn(settingsMsgBox, r.ok ? 'Settings saved to aircraft_photos.json.' : (r.data.error || 'Failed to save.'), !r.ok);
+        if (r.ok) refreshStatus();
+      });
+
+      document.getElementById('btn-reset-window-pos').addEventListener('click', async function () {
+        const r = await apiPost('/api/config', { reset_window_pos: true });
+        if (r.ok) applyConfig(r.data);
+        showMessageIn(settingsMsgBox, r.ok ? 'Photo Window position reset to (-1, -1).' : (r.data.error || 'Failed to reset.'), !r.ok);
+      });
+
+      document.getElementById('btn-open-photos-dir').addEventListener('click', async function () {
+        const r = await apiPost('/api/open-photos-dir', {});
+        showMessageIn(settingsMsgBox, r.ok ? 'Opened folder in Explorer.' : (r.data.error || 'Folder does not exist yet.'), !r.ok);
+      });
+
+      document.getElementById('btn-refresh-logs').addEventListener('click', function () {
+        refreshLogs().catch(function () {});
+      });
+
+      document.getElementById('btn-copy-logs').addEventListener('click', async function () {
+        try {
+          await navigator.clipboard.writeText(lastLogText);
+          logMetaEl.textContent = 'Copied to clipboard.';
+        } catch (e) {
+          logMetaEl.textContent = 'Copy failed (clipboard permission denied).';
+        }
       });
 
       const es = new EventSource('/api/events');
@@ -366,6 +487,8 @@
       });
 
       refreshStatus().catch(function () {});
+      refreshConfig().catch(function () {});
+      refreshLogs().catch(function () {});
     })();
   </script>
 </body>

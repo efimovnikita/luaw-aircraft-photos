@@ -69,6 +69,7 @@ private:
     std::filesystem::path state_file_path() const;
     std::filesystem::path current_game_dir(std::string &source_out) const;
     std::string build_status_json() const;
+    std::string build_config_json() const;
     void record_activity();
     bool check_csrf(const std::string &header_value) const;
     bool require_csrf(const httplib::Request &req, httplib::Response &res) const;
