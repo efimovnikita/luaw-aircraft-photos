@@ -10,14 +10,14 @@
     "title": "File:IndiGo_Airbus_A320neo_F-WWDG_(to_VT-ITI)_(28915135713).jpg"
   },
   "A21N": {
-    "artist": "",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/IndiGo_Airbus_A320neo_F-WWDG_%28to_VT-ITI%29_%2828915135713%29.jpg/960px-IndiGo_Airbus_A320neo_F-WWDG_%28to_VT-ITI%29_%2828915135713%29.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+    "artist": "Ronen Fefer",
+    "download_url": "https://live.staticflickr.com/65535/51342633816_e2deca3632_b.jpg",
     "file": "A21N.jpg",
-    "license": "Wikimedia Commons (see source)",
+    "license": "CC BY-SA 2.0",
     "name": "Airbus A321 neo",
-    "source_url": "https://commons.wikimedia.org/wiki/File:IndiGo_Airbus_A320neo_F-WWDG_%28to_VT-ITI%29_%2828915135713%29.jpg",
-    "status": "downloaded",
-    "title": "File:IndiGo_Airbus_A320neo_F-WWDG_(to_VT-ITI)_(28915135713).jpg"
+    "source_url": "https://www.flickr.com/photos/186012304@N06/51342633816",
+    "status": "replaced_curated",
+    "title": "Arkia Airbus A321NEO 4X-AGK landing in Tel Aviv Coming from Heraklion."
   },
   "A306": {
     "artist": "Markus Eigenheer from Genève",
@@ -50,24 +50,24 @@
     "title": "File:Airbus A320 - 9A-BTI - Take off from LFBT airport.jpg"
   },
   "A321": {
-    "artist": "Sg1959",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/08/T7-ME6_AIRCRAFT_Airbus_A321-271NX_-1a.jpg/960px-T7-ME6_AIRCRAFT_Airbus_A321-271NX_-1a.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "Colin Brown",
+    "download_url": "https://live.staticflickr.com/65535/48908490333_5c4108ff12_b.jpg",
     "file": "A321.jpg",
-    "license": "CC BY-SA 4.0",
+    "license": "CC BY 2.0",
     "name": "Airbus A321",
-    "source_url": "https://commons.wikimedia.org/wiki/File:T7-ME6_AIRCRAFT_Airbus_A321-271NX_-1a.jpg",
-    "status": "downloaded",
-    "title": "File:T7-ME6 AIRCRAFT Airbus A321-271NX -1a.jpg"
+    "source_url": "https://www.flickr.com/photos/cb-aviation-photography/48908490333/",
+    "status": "replaced_curated",
+    "title": "N540UW - Airbus A321-231 - US Airways"
   },
   "A332": {
-    "artist": "",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/45/Delta_Air_Lines_Airbus_A330-300_N830NW_departing_Boston_July_2026_1.jpg/960px-Delta_Air_Lines_Airbus_A330-300_N830NW_departing_Boston_July_2026_1.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+    "artist": "Colin Cooke Photo",
+    "download_url": "https://live.staticflickr.com/65535/52414520221_e3aea071e6_b.jpg",
     "file": "A332.jpg",
-    "license": "Wikimedia Commons (see source)",
+    "license": "CC BY-SA 2.0",
     "name": "Airbus A330-200",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Delta_Air_Lines_Airbus_A330-300_N830NW_departing_Boston_July_2026_1.jpg",
-    "status": "downloaded",
-    "title": "File:Delta_Air_Lines_Airbus_A330-300_N830NW_departing_Boston_July_2026_1.jpg"
+    "source_url": "https://www.flickr.com/photos/16172980@N07/52414520221",
+    "status": "replaced_curated",
+    "title": "EC-NBN Airbus A330-200 Wamos Air Frankfurt 22.6.22"
   },
   "A333": {
     "artist": "",
@@ -80,74 +80,74 @@
     "title": "File:Delta_Air_Lines_Airbus_A330-300_N830NW_departing_Boston_July_2026_1.jpg"
   },
   "A339": {
-    "artist": "4300streetcar",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Delta_Airbus_A330-900_N435DX_departing_Boston_August_2025_2.jpg/960px-Delta_Airbus_A330-900_N435DX_departing_Boston_August_2025_2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "Arthur CHI YEN",
+    "download_url": "https://live.staticflickr.com/7872/46396610725_e526cf1f3d_b.jpg",
     "file": "A339.jpg",
-    "license": "CC BY 4.0",
+    "license": "CC0 1.0",
     "name": "Airbus A330-900",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Delta_Airbus_A330-900_N435DX_departing_Boston_August_2025_2.jpg",
-    "status": "skipped_existing",
-    "title": "File:Delta Airbus A330-900 N435DX departing Boston August 2025 2.jpg"
+    "source_url": "https://www.flickr.com/photos/158570150@N03/46396610725/",
+    "status": "replaced_curated",
+    "title": "Airbus  A330-900 Rwandair 9XR-WS"
   },
   "A359": {
-    "artist": "4300streetcar",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/Air_France_Airbus_A350-900_NPS_F-HUVJ_winglet.jpg/960px-Air_France_Airbus_A350-900_NPS_F-HUVJ_winglet.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "masak2_ukon",
+    "download_url": "https://live.staticflickr.com/650/21379559870_eab08c59cc_b.jpg",
     "file": "A359.jpg",
-    "license": "CC BY 4.0",
+    "license": "CC BY-SA 2.0",
     "name": "Airbus A350-900",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Air_France_Airbus_A350-900_NPS_F-HUVJ_winglet.jpg",
-    "status": "skipped_existing",
-    "title": "File:Air France Airbus A350-900 NPS F-HUVJ winglet.jpg"
+    "source_url": "https://www.flickr.com/photos/129575161@N05/21379559870",
+    "status": "replaced_curated",
+    "title": "Vietnam Airlines, Airbus A350-900 VN-A886 NRT"
   },
   "A35K": {
-    "artist": "Matti Blume",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2a/Airbus_A350-1000%2C_SIAE_19%2C_Le_Bourget_%28SIAE9522%29.jpg/960px-Airbus_A350-1000%2C_SIAE_19%2C_Le_Bourget_%28SIAE9522%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "Colin Cooke Photo",
+    "download_url": "https://live.staticflickr.com/65535/51289815739_175a37c104_b.jpg",
     "file": "A35K.jpg",
-    "license": "CC BY-SA 4.0",
+    "license": "CC BY-SA 2.0",
     "name": "Airbus A350-1000",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Airbus_A350-1000,_SIAE_19,_Le_Bourget_(SIAE9522).jpg",
-    "status": "skipped_existing",
-    "title": "File:Airbus A350-1000, SIAE 19, Le Bourget (SIAE9522).jpg"
+    "source_url": "https://www.flickr.com/photos/cooke1/51289815739/",
+    "status": "replaced_curated",
+    "title": "G-VJAM Airbus A350-1000 Virgin Atlantic LHR 22.4.21"
   },
   "A388": {
-    "artist": "DiscoA340",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/20/British_Airways_Airbus_A380-800_above_Exhibition_Road%2C_London_01.jpg/960px-British_Airways_Airbus_A380-800_above_Exhibition_Road%2C_London_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "Sheba Also 18 Million Views",
+    "download_url": "https://live.staticflickr.com/3143/2893386705_9d2504b180_b.jpg",
     "file": "A388.jpg",
-    "license": "CC BY-SA 4.0",
+    "license": "CC BY-SA 2.0",
     "name": "Airbus A380-800",
-    "source_url": "https://commons.wikimedia.org/wiki/File:British_Airways_Airbus_A380-800_above_Exhibition_Road,_London_01.jpg",
-    "status": "skipped_existing",
-    "title": "File:British Airways Airbus A380-800 above Exhibition Road, London 01.jpg"
+    "source_url": "https://www.flickr.com/photos/34534185@N00/2893386705",
+    "status": "replaced_curated",
+    "title": "Airbus A380 landing Brisbane 01-28Sep08-03&"
   },
   "AT76": {
-    "artist": "Offengenden",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/06/ATR_72-200_Aircraft_of_Israir_Airlines%284X-ATI%29.jpg/960px-ATR_72-200_Aircraft_of_Israir_Airlines%284X-ATI%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "Anna Zvereva",
+    "download_url": "https://live.staticflickr.com/951/41702201211_2cbe180bd0_b.jpg",
     "file": "AT76.jpg",
-    "license": "CC BY-SA 3.0",
+    "license": "CC BY-SA 2.0",
     "name": "ATR 72",
-    "source_url": "https://commons.wikimedia.org/wiki/File:ATR_72-200_Aircraft_of_Israir_Airlines(4X-ATI).jpg",
-    "status": "downloaded",
-    "title": "File:ATR 72-200 Aircraft of Israir Airlines(4X-ATI).jpg"
+    "source_url": "https://www.flickr.com/photos/130961247@N06/41702201211",
+    "status": "replaced_curated",
+    "title": "Nordica, ES-ATB, ATR 72-600"
   },
   "B190": {
-    "artist": "Aeroprints.com",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fd/Beechcraft_1900D_Lanseria_%287690045470%29.jpg/960px-Beechcraft_1900D_Lanseria_%287690045470%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "kitmasterbloke",
+    "download_url": "https://live.staticflickr.com/7427/12013247494_e752507880_b.jpg",
     "file": "B190.jpg",
-    "license": "CC BY-SA 3.0",
+    "license": "CC BY 2.0",
     "name": "Beechcraft 1900",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Beechcraft_1900D_Lanseria_(7690045470).jpg",
-    "status": "skipped_existing",
-    "title": "File:Beechcraft 1900D Lanseria (7690045470).jpg"
+    "source_url": "https://www.flickr.com/photos/58415659@N00/12013247494",
+    "status": "replaced_curated",
+    "title": "N122UX Beechcraft 1900D of Great Lakes Aviation at MSP 170114"
   },
   "B350": {
-    "artist": "ZLEA",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c4/Beechcraft_B300_King_Air_350_%28N609BG%2C_cn_FL-468%29_%282-15-2024%29.jpg/960px-Beechcraft_B300_King_Air_350_%28N609BG%2C_cn_FL-468%29_%282-15-2024%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "James",
+    "download_url": "https://live.staticflickr.com/8886/17728610260_b0eaa253dd_b.jpg",
     "file": "B350.jpg",
-    "license": "CC BY-SA 4.0",
+    "license": "CC BY-SA 2.0",
     "name": "Beechcraft King Air 350",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Beechcraft_B300_King_Air_350_(N609BG,_cn_FL-468)_(2-15-2024).jpg",
-    "status": "downloaded",
-    "title": "File:Beechcraft B300 King Air 350 (N609BG, cn FL-468) (2-15-2024).jpg"
+    "source_url": "https://www.flickr.com/photos/95512093@N05/17728610260/",
+    "status": "replaced_curated",
+    "title": "M-SPEK Beechcarft King Air 350 Specsavers Ltd"
   },
   "B38M": {
     "artist": "Oscaracton",
@@ -170,14 +170,14 @@
     "title": "File:Secure Aviation Group (VH-IBF) Bell 407 at Wagga Wagga Airport.jpg"
   },
   "B737": {
-    "artist": "",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/ff/Delta_Boeing_737-800_N371DA_departing_Boston_June_2025.jpg/960px-Delta_Boeing_737-800_N371DA_departing_Boston_June_2025.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+    "artist": "wbaiv",
+    "download_url": "https://live.staticflickr.com/2572/5855727653_8e5a9be739_b.jpg",
     "file": "B737.jpg",
-    "license": "Wikimedia Commons (see source)",
+    "license": "CC BY-SA 2.0",
     "name": "Boeing 737-700",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Delta_Boeing_737-800_N371DA_departing_Boston_June_2025.jpg",
-    "status": "downloaded",
-    "title": "File:Delta_Boeing_737-800_N371DA_departing_Boston_June_2025.jpg"
+    "source_url": "https://www.flickr.com/photos/9998127@N06/5855727653",
+    "status": "replaced_curated",
+    "title": "Boeing 737-700 Canyon Blue at sunset..."
   },
   "B738": {
     "artist": "",
@@ -210,14 +210,14 @@
     "title": "File:China Airlines Cargo Boeing 747-400F B-18720 taking off at Taoyuan February 2026 2.jpg"
   },
   "B748": {
-    "artist": "Sg1959",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/D-ABYL_AIRCRAFT_Boeing_747-830_%281j%29.jpg/960px-D-ABYL_AIRCRAFT_Boeing_747-830_%281j%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "JamesZ_Flickr",
+    "download_url": "https://live.staticflickr.com/4433/36325280491_238bb24a0f_b.jpg",
     "file": "B748.jpg",
-    "license": "CC BY-SA 4.0",
+    "license": "CC BY 2.0",
     "name": "Boeing 747-8",
-    "source_url": "https://commons.wikimedia.org/wiki/File:D-ABYL_AIRCRAFT_Boeing_747-830_(1j).jpg",
-    "status": "downloaded",
-    "title": "File:D-ABYL AIRCRAFT Boeing 747-830 (1j).jpg"
+    "source_url": "https://www.flickr.com/photos/jamesz_flickr/36325280491/",
+    "status": "replaced_curated",
+    "title": "Korean Air Boeing 747-8"
   },
   "B752": {
     "artist": "",
@@ -250,14 +250,14 @@
     "title": "File:Cathay_Pacific_Boeing_777-200;_B-HNL@HKG.jpg"
   },
   "B77W": {
-    "artist": "Matti Blume",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ca/Boeing_777-300ER%2C_Geneva_Airport%2C_Le_Grand-Saconnex_%28BL7C0540%29.jpg/960px-Boeing_777-300ER%2C_Geneva_Airport%2C_Le_Grand-Saconnex_%28BL7C0540%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "Hugh Llewelyn",
+    "download_url": "https://live.staticflickr.com/1980/43503922520_abbe8f613e_b.jpg",
     "file": "B77W.jpg",
-    "license": "CC BY-SA 4.0",
+    "license": "CC BY-SA 2.0",
     "name": "Boeing 777-300ER",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Boeing_777-300ER,_Geneva_Airport,_Le_Grand-Saconnex_(BL7C0540).jpg",
-    "status": "skipped_existing",
-    "title": "File:Boeing 777-300ER, Geneva Airport, Le Grand-Saconnex (BL7C0540).jpg"
+    "source_url": "https://www.flickr.com/photos/camperdown/43503922520/",
+    "status": "replaced_curated",
+    "title": "Boeing 777-300ER"
   },
   "B788": {
     "artist": "Pedant01",
@@ -310,24 +310,24 @@
     "title": "File:Royal_Air_Force_King_Air_B200_Training_Aircraft_MOD_45153010.jpg"
   },
   "BT67": {
-    "artist": "Alan Wilson from Stilton, Peterborough, Cambs, UK",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Basler_BT-67_%27ZS-ASN%27_%2815479139001%29.jpg/960px-Basler_BT-67_%27ZS-ASN%27_%2815479139001%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "Bernal Saborio",
+    "download_url": "https://live.staticflickr.com/563/32300236222_9e6aec3b9a_b.jpg",
     "file": "BT67.jpg",
     "license": "CC BY-SA 2.0",
     "name": "Basler BT-67",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Basler_BT-67_%27ZS-ASN%27_(15479139001).jpg",
-    "status": "downloaded",
-    "title": "File:Basler BT-67 'ZS-ASN' (15479139001).jpg"
+    "source_url": "https://www.flickr.com/photos/44073224@N04/32300236222/",
+    "status": "replaced_curated",
+    "title": "Basler BT-67 Turbo-67"
   },
   "C130": {
-    "artist": "Madhop Sarkar",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/MD_Borhanul_Ashekin_%28Borhan_Khan%29_in_front_of_a_Lockheed_C-130_Hercules_Military_aircraft_at_Airforce_Base%2C_Dhaka.jpg/960px-MD_Borhanul_Ashekin_%28Borhan_Khan%29_in_front_of_a_Lockheed_C-130_Hercules_Military_aircraft_at_Airforce_Base%2C_Dhaka.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "Bernard Spragg. NZ",
+    "download_url": "https://live.staticflickr.com/1948/30780894197_bde62f7fb4_b.jpg",
     "file": "C130.jpg",
-    "license": "CC BY-SA 4.0",
+    "license": "Public Domain Mark 1.0",
     "name": "Lockheed C-130 Hercules",
-    "source_url": "https://commons.wikimedia.org/wiki/File:MD_Borhanul_Ashekin_(Borhan_Khan)_in_front_of_a_Lockheed_C-130_Hercules_Military_aircraft_at_Airforce_Base,_Dhaka.jpg",
-    "status": "downloaded",
-    "title": "File:MD Borhanul Ashekin (Borhan Khan) in front of a Lockheed C-130 Hercules Military aircraft at Airforce Base, Dhaka.jpg"
+    "source_url": "https://www.flickr.com/photos/volvob12b/30780894197/",
+    "status": "replaced_curated",
+    "title": "Lockheed C-130 Hercules"
   },
   "C17": {
     "artist": "",
@@ -340,14 +340,14 @@
     "title": "File:C-17_test_sortie.jpg"
   },
   "C172": {
-    "artist": "Ank Kumar",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/VH-ESQ_Cessna_Skyhawk_C172_Single_Piston_Aircraft_%28Ank_Kumar%2C_Infosys_Limited%29_03.jpg/960px-VH-ESQ_Cessna_Skyhawk_C172_Single_Piston_Aircraft_%28Ank_Kumar%2C_Infosys_Limited%29_03.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "James",
+    "download_url": "https://live.staticflickr.com/8046/29926828075_8d1c8d01b5_b.jpg",
     "file": "C172.jpg",
-    "license": "CC BY-SA 4.0",
+    "license": "CC BY-SA 2.0",
     "name": "Cessna 172",
-    "source_url": "https://commons.wikimedia.org/wiki/File:VH-ESQ_Cessna_Skyhawk_C172_Single_Piston_Aircraft_(Ank_Kumar,_Infosys_Limited)_03.jpg",
-    "status": "downloaded",
-    "title": "File:VH-ESQ Cessna Skyhawk C172 Single Piston Aircraft (Ank Kumar, Infosys Limited) 03.jpg"
+    "source_url": "https://www.flickr.com/photos/95512093@N05/29926828075/",
+    "status": "replaced_curated",
+    "title": "G-BXSE Cessna Skyhawk 172"
   },
   "C208": {
     "artist": "",
@@ -410,34 +410,34 @@
     "title": "File:Cessna Citation Latitude N563QS departing Scottsdale Airport, October 2023.jpg"
   },
   "C700": {
-    "artist": "ZLEA",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/Cessna_700_Citation_Longitude_%28N215CL%2C_cn_700-0015%29_%2810-20-2022%29.jpg/960px-Cessna_700_Citation_Longitude_%28N215CL%2C_cn_700-0015%29_%2810-20-2022%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "James",
+    "download_url": "https://live.staticflickr.com/65535/54226896934_b961c43eb9_b.jpg",
     "file": "C700.jpg",
-    "license": "CC BY-SA 4.0",
+    "license": "CC BY-SA 2.0",
     "name": "Cessna Citation Longitude",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Cessna_700_Citation_Longitude_(N215CL,_cn_700-0015)_(10-20-2022).jpg",
-    "status": "downloaded",
-    "title": "File:Cessna 700 Citation Longitude (N215CL, cn 700-0015) (10-20-2022).jpg"
+    "source_url": "https://www.flickr.com/photos/95512093@N05/54226896934/",
+    "status": "replaced_curated",
+    "title": "OK-JRE Cessna Citation Longitude 700 (Smartwings)"
   },
   "CL35": {
-    "artist": "Sg1959",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/31/9H-VCB_AIRCRAFT_Bombardier_Challenger_350.jpg/960px-9H-VCB_AIRCRAFT_Bombardier_Challenger_350.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "James",
+    "download_url": "https://live.staticflickr.com/4525/38634901591_2ef49c6bde_b.jpg",
     "file": "CL35.jpg",
-    "license": "CC BY-SA 4.0",
+    "license": "CC BY-SA 2.0",
     "name": "Challenger 350",
-    "source_url": "https://commons.wikimedia.org/wiki/File:9H-VCB_AIRCRAFT_Bombardier_Challenger_350.jpg",
-    "status": "downloaded",
-    "title": "File:9H-VCB AIRCRAFT Bombardier Challenger 350.jpg"
+    "source_url": "https://www.flickr.com/photos/95512093@N05/38634901591/",
+    "status": "replaced_curated",
+    "title": "D-BHGN Bombardier Challenger 350 Windrose Air Jetcharter"
   },
   "CL60": {
-    "artist": "Medical Air Service",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/25/Bombardier-challenger-650-lodz-airport.jpg/960px-Bombardier-challenger-650-lodz-airport.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "Steve Knight",
+    "download_url": "https://live.staticflickr.com/816/40144217745_9c3f10a7a8_b.jpg",
     "file": "CL60.jpg",
-    "license": "CC BY 4.0",
+    "license": "CC BY 2.0",
     "name": "Challenger 650",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Bombardier-challenger-650-lodz-airport.jpg",
-    "status": "downloaded",
-    "title": "File:Bombardier-challenger-650-lodz-airport.jpg"
+    "source_url": "https://www.flickr.com/photos/kitmasterbloke/40144217745/",
+    "status": "replaced_curated",
+    "title": "HB-JSF - Bombardier Challenger 650 BHX 260318"
   },
   "CRJ7": {
     "artist": "",
@@ -450,14 +450,14 @@
     "title": "File:EC-JTU_(8544702097).jpg"
   },
   "CRJ9": {
-    "artist": "Alan Wilson from Weston, Spalding, Lincs, UK",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e9/Bombardier_CRJ-900_%28C-GKUY%29_%2815209690884%29.jpg/960px-Bombardier_CRJ-900_%28C-GKUY%29_%2815209690884%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "formulanone",
+    "download_url": "https://live.staticflickr.com/782/32818499125_861c59072d_b.jpg",
     "file": "CRJ9.jpg",
     "license": "CC BY-SA 2.0",
     "name": "Bombardier CRJ-900",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Bombardier_CRJ-900_(C-GKUY)_(15209690884).jpg",
-    "status": "skipped_existing",
-    "title": "File:Bombardier CRJ-900 (C-GKUY) (15209690884).jpg"
+    "source_url": "https://www.flickr.com/photos/formulanone/32818499125/",
+    "status": "replaced_curated",
+    "title": "American N572NN: Bombardier CRJ900"
   },
   "DH8D": {
     "artist": "Markus Eigenheer from Genève, Schweiz",
@@ -500,14 +500,14 @@
     "title": "File:N566EE Embraer EMB505 E55P - Embraer Executiv Aircraft (18856309541).jpg"
   },
   "E75L": {
-    "artist": "Alex5532",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cc/LOT_E75L_SP-LIP.jpg/960px-LOT_E75L_SP-LIP.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "Russell Sekeet",
+    "download_url": "https://live.staticflickr.com/7808/32542162087_8c1f472a28_b.jpg",
     "file": "E75L.jpg",
-    "license": "CC BY 4.0",
+    "license": "CC BY 2.0",
     "name": "Embraer 175",
-    "source_url": "https://commons.wikimedia.org/wiki/File:LOT_E75L_SP-LIP.jpg",
-    "status": "skipped_existing",
-    "title": "File:LOT E75L SP-LIP.jpg"
+    "source_url": "https://www.flickr.com/photos/73784413@N00/32542162087/",
+    "status": "replaced_curated",
+    "title": "Off to Newark"
   },
   "EC35": {
     "artist": "",
@@ -520,14 +520,14 @@
     "title": "File:EC-135_-_RIAT_2011_(6199185182).jpg"
   },
   "F2TH": {
-    "artist": "Matti Blume",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/ba/Dassault_Falcon_2000%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0537%29.jpg/960px-Dassault_Falcon_2000%2C_EBACE_2018%2C_Le_Grand-Saconnex_%28BL7C0537%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "Arthur CHI YEN",
+    "download_url": "https://live.staticflickr.com/795/41097609772_2994b2ea04_b.jpg",
     "file": "F2TH.jpg",
-    "license": "CC BY-SA 4.0",
+    "license": "CC0 1.0",
     "name": "Falcon 2000",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Dassault_Falcon_2000,_EBACE_2018,_Le_Grand-Saconnex_(BL7C0537).jpg",
-    "status": "skipped_existing",
-    "title": "File:Dassault Falcon 2000, EBACE 2018, Le Grand-Saconnex (BL7C0537).jpg"
+    "source_url": "https://www.flickr.com/photos/158570150@N03/41097609772/",
+    "status": "replaced_curated",
+    "title": "Dassault Falcon 2000 LX-MBE"
   },
   "FA7X": {
     "artist": "",
@@ -630,24 +630,24 @@
     "title": "File:Pilatus PC-12-47E (VH-UJM) at Wagga Wagga Airport.jpg"
   },
   "R44": {
-    "artist": "Philippine National Police PIO",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c6/PNP_Robinson_R44_Training_Helicopter.jpg/960px-PNP_Robinson_R44_Training_Helicopter.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "Josep Ollé",
+    "download_url": "https://live.staticflickr.com/65535/55197151030_5382b9e3de_b.jpg",
     "file": "R44.jpg",
-    "license": "Public domain",
+    "license": "Public Domain Mark 1.0",
     "name": "Robinson R44",
-    "source_url": "https://commons.wikimedia.org/wiki/File:PNP_Robinson_R44_Training_Helicopter.jpg",
-    "status": "skipped_existing",
-    "title": "File:PNP Robinson R44 Training Helicopter.jpg"
+    "source_url": "https://www.flickr.com/photos/josepolle/55197151030/",
+    "status": "replaced_curated",
+    "title": "Aeròdrom d'Igualada-Odena. (LEIG)"
   },
   "SF34": {
-    "artist": "Markus Eigenheer from Genève",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/14/SP-MRC_Saab_340A_SF34_IGA_%28Skytaxi%29_%2827119103681%29.jpg/960px-SP-MRC_Saab_340A_SF34_IGA_%28Skytaxi%29_%2827119103681%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+    "artist": "Cory W. Watts",
+    "download_url": "https://live.staticflickr.com/148/435774911_fe706c4f16_b.jpg",
     "file": "SF34.jpg",
     "license": "CC BY-SA 2.0",
     "name": "Saab 340",
-    "source_url": "https://commons.wikimedia.org/wiki/File:SP-MRC_Saab_340A_SF34_IGA_(Skytaxi)_(27119103681).jpg",
-    "status": "downloaded",
-    "title": "File:SP-MRC Saab 340A SF34 IGA (Skytaxi) (27119103681).jpg"
+    "source_url": "https://www.flickr.com/photos/63366024@N00/435774911/",
+    "status": "replaced_curated",
+    "title": "The Saab 340"
   },
   "SR22": {
     "artist": "",
@@ -670,13 +670,13 @@
     "title": "File:VH-VEK_Fairchild_SA-227DC_Metro_23_Vee_H_Aviation_(10877945016).jpg"
   },
   "TUG": {
-    "artist": "",
-    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Airbus_A380-800_of_Lufthansa_in_Frankfurt_Germany_-_Aircraft_ground_handling_at_FRA_EDDF.jpg/960px-Airbus_A380-800_of_Lufthansa_in_Frankfurt_Germany_-_Aircraft_ground_handling_at_FRA_EDDF.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=thumbnail",
+    "artist": "Chris",
+    "download_url": "https://live.staticflickr.com/5253/5590387320_4d1f02e885_b.jpg",
     "file": "TUG.jpg",
-    "license": "Wikimedia Commons (see source)",
+    "license": "CC BY 2.0",
     "name": "Tug",
-    "source_url": "https://commons.wikimedia.org/wiki/File:Airbus_A380-800_of_Lufthansa_in_Frankfurt_Germany_-_Aircraft_ground_handling_at_FRA_EDDF.jpg",
-    "status": "downloaded",
-    "title": "File:Airbus_A380-800_of_Lufthansa_in_Frankfurt_Germany_-_Aircraft_ground_handling_at_FRA_EDDF.jpg"
+    "source_url": "https://www.flickr.com/photos/eisenbahner/5590387320/",
+    "status": "replaced_curated",
+    "title": "Airbus A340-313X, Lufthansa, Frankfurt am Main (Rhein-Main AB) (FRA / FRF / EDDF), 18.04.09"
   }
 }
