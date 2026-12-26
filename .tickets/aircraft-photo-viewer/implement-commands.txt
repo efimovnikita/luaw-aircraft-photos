@@ -1,0 +1,6 @@
+/implement Тикет: ".tickets/aircraft-photo-viewer/01-photo-core-and-build-scripts.md". Контекст: "docs/specs/aircraft-photo-viewer.md"
+/implement Тикет: ".tickets/aircraft-photo-viewer/02-offline-photo-library-fetcher.md". Контекст: "docs/specs/aircraft-photo-viewer.md"
+/implement Тикет: ".tickets/aircraft-photo-viewer/03-flight-card-trigger-and-photo-window.md". Контекст: "docs/specs/aircraft-photo-viewer.md"
+/implement Тикет: ".tickets/aircraft-photo-viewer/04-tech-summary-and-live-lifecycle.md". Контекст: "docs/specs/aircraft-photo-viewer.md"
+/implement Тикет: ".tickets/aircraft-photo-viewer/05-draggable-window-and-position-persistence.md". Контекст: "docs/specs/aircraft-photo-viewer.md"
+/implement Тикет: ".tickets/aircraft-photo-viewer/06-e2e-verification-and-rollback.md". Контекст: "docs/specs/aircraft-photo-viewer.md"
